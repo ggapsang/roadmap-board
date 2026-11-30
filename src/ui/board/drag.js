@@ -89,12 +89,21 @@ export function attachDrag(grid, {
       leave: null,          // 하위 카드를 상위의 트랙 밖에 놓으려는 트랙 인덱스
       moved: false,
     };
-    card.setPointerCapture(ev.pointerId);
+    try { card.setPointerCapture(ev.pointerId); } catch { /* 이미 끝난 포인터 */ }
+    // 리스너는 window에(규약 14) — 끄는 동안 commit이 보드를 다시 그려 카드가 바뀌면 캡처가 풀린다. grid에만 두면 보드 밖(도구 막대·
+    // 트랙 머리·패널·창 밖)에서 뗀 pointerup을 못 받아 끌기가 끝나지 않았다: 뗀 뒤에도 카드가 커서를 따라오고 다음 클릭이 그 카드에
+    // 먹히며, 열린 트랜잭션 때문에 그 뒤 변경이 저장되지 않았다(2026-11-30 사용자 '가끔 클릭이 안 먹는다')
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+    window.addEventListener('blur', finish);
     ev.preventDefault();
   });
 
-  grid.addEventListener('pointermove', (ev) => {
+  const move = (ev) => {
     if (!drag) return;
+    // 뗀 것을 놓쳤다(pointerup이 안 왔다) — 버튼이 떼어진 실제 움직임이면 여기서 끝낸다. 합성 이벤트(스모크)는 buttons를 싣지 않는다
+    if (ev.isTrusted && !(ev.buttons & 1)) { finish(); return; }
     // 접힌 구간에서는 1px이 하루보다 길다. 눈금을 거쳐 위치로 환산한 뒤 정밀도 단위 개수(n)로.
     const scale = getScale();
     const tl = drag.tl;
@@ -278,7 +287,7 @@ export function attachDrag(grid, {
         tl.set(item, drag.startDay, Math.max(drag.startDay, endAdd(drag.endDay, n)));
       }
     });
-  });
+  };
 
   /** 하위 카드를 놓을 트랙 칸 표시 */
   function markDrop(k) {
@@ -308,6 +317,10 @@ export function attachDrag(grid, {
   }
 
   const finish = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', finish);
+    window.removeEventListener('pointercancel', finish);
+    window.removeEventListener('blur', finish);
     if (!drag) return;
     const { id, moved, leave } = drag;
     drag = null;
@@ -327,9 +340,6 @@ export function attachDrag(grid, {
       onDragEnd?.(id);
     });
   };
-
-  grid.addEventListener('pointerup', finish);
-  grid.addEventListener('pointercancel', finish);
 
   return { get dragging() { return !!drag && drag.moved; } };
 }
