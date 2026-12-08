@@ -98,11 +98,15 @@ let hosting = null;
 const hostWindows = new Map();
 
 /**
- * 시스템 트레이(작업 표시줄 오른쪽 아래 알림 영역, 2026-11-11 사용자) — **최소화하면 작업 표시줄이 아니라 트레이로 숨는다.**
- * X(닫기)는 그대로 저장하고 종료한다. 아이콘을 누르면 숨은 창이 모두 돌아오고, 오른쪽 클릭 메뉴는 열기·종료.
- * 트레이에 숨어 있어도 앱은 돈다(호스팅 웹 서버도). 스모크·재현은 트레이를 만들지 않는다(창을 숨기면 캡처가 멈춘다).
+ * 시스템 트레이(작업 표시줄 오른쪽 아래 알림 영역) — **X(닫기)를 누르면 트레이로 숨는다(카카오톡처럼, 2026-12-08 사용자).**
+ * 최소화는 보통 최소화(작업 표시줄)다 — 11-11에 최소화를 트레이로 숨기게 했다가 불편하다고 바꿨다. 끄는 것은 트레이 메뉴 '종료'·
+ * 메뉴 파일 > 종료. 창이 여럿이면 X는 그 창만 닫고, 화면에 남은 마지막 창의 X만 숨긴다(탭·쓰던 것을 그대로 두고). 아이콘을 누르면
+ * 숨은 창이 돌아오고, 오른쪽 클릭 메뉴는 열기·종료. 트레이에 숨어 있어도 앱은 돈다(호스팅 웹 서버도).
+ * 스모크·재현은 트레이를 만들지 않는다(창을 숨기면 캡처가 멈춘다) — 그땐 X가 예전처럼 닫는다.
  */
 let tray = null;
+/** 종료 중 — 이때의 닫기는 숨기지 않는다(before-quit·Windows 로그오프/종료) */
+let quitting = false;
 const USE_TRAY = process.platform === 'win32' && !SMOKE && !REPRO;
 
 /** 숨었거나 최소화된 창을 앞으로 — 트레이에 숨은 창은 restore만으로는 안 보인다 */
@@ -111,6 +115,18 @@ function bringBack(w) {
   if (w.isMinimized()) w.restore();
   if (!w.isVisible()) w.show();
   w.focus();
+}
+/** 코드가 창을 닫는다 — X와 달리 트레이로 숨기지 않는다 */
+function closeWindow(w) {
+  if (!w || w.isDestroyed()) return;
+  const st = winState.get(w.webContents.id);
+  if (st) st.exit = true;
+  w.close();
+}
+/** w 말고 화면에 있는(작업 표시줄 포함) 창이 있나 — 최소화한 창은 isVisible()이 false라 따로 센다, 트레이에 숨긴 창(st.tray)은 빼고 */
+function otherShown(w) {
+  return [...winState.values()].some((st) => st.win !== w && !st.win.isDestroyed() && !st.tray
+    && (st.win.isVisible() || st.win.isMinimized()));
 }
 /** 트레이 아이콘을 누르면 — 숨은 창을 모두 돌려놓는다(없으면 첫 창을 앞으로) */
 function showFromTray() {
@@ -221,6 +237,10 @@ function createWindow(open = null) {
   winState.set(wcId, st);
   const first = !win;
   if (!win) win = w;                       // 첫 창 — 스모크·재현·메뉴의 기본 창
+  // Windows 로그오프·종료 — 숨기지 말고 닫히게(막으면 종료가 멈춘다)
+  w.on('show', () => { st.tray = false; });
+  w.on('query-session-end', () => { quitting = true; });
+  w.on('session-end', () => { quitting = true; });
   w.on('closed', () => {
     winState.delete(wcId);
     if (win === w) win = [...winState.values()][0]?.win ?? null;
@@ -239,11 +259,11 @@ function createWindow(open = null) {
     w.on('closed', () => { if (hostWindows.get(open.hosting) === w) hostWindows.delete(open.hosting); });
   }
   w.loadURL('app://board/index.html' + (q.size ? `?${q}` : ''));
-  // 최소화 — 작업 표시줄 대신 트레이로(위 createTray). 트레이 아이콘이 돌려놓는다
-  if (USE_TRAY) w.on('minimize', () => { if (tray) w.hide(); });
-  // 창 닫기(X) — 쓰던 것을 저장하고 닫는다(아래 flushWindow)
+  // 창 닫기(X) — 화면에 남은 마지막 창이면 트레이로 숨긴다(위 tray). 아니면 쓰던 것을 저장하고 닫는다(아래 flushWindow).
+  // 코드가 닫는 창(호스팅 끝·탭 옮기기)은 st.exit·st.flushed로 숨기지 않고 닫는다.
   w.on('close', (e) => {
     if (st.flushed || SMOKE || REPRO) return;
+    if (tray && !quitting && !st.exit && !otherShown(w)) { e.preventDefault(); st.tray = true; w.hide(); return; }
     e.preventDefault();
     flushWindow(w).then(() => { st.flushed = true; if (!w.isDestroyed()) w.close(); });
   });
@@ -628,7 +648,7 @@ function registerHostingIpc() {
     db.exec(`VACUUM INTO '${dest.replace(/'/g, "''")}'`);
     return dest;
   }));
-  ipcMain.handle('hosting:finish', withChange((_e, id, result) => { hosting.finish(id, result); hostWindows.get(id)?.close(); return true; }));
+  ipcMain.handle('hosting:finish', withChange((_e, id, result) => { hosting.finish(id, result); closeWindow(hostWindows.get(id)); return true; }));
   // 독립된 보드로 거두기 — 새 id 전부로 새 보드(원래 보드와 남)
   ipcMain.handle('hosting:independent', withChange((e, id, name) => {
     const doc = hosting.independentDoc(id, name);
@@ -636,7 +656,7 @@ function registerHostingIpc() {
     const boardId = repo.createProject(doc, doc.meta.name);
     if (st) repo.open(st.active);
     hosting.finish(id, { mode: 'independent', boardId });
-    hostWindows.get(id)?.close();
+    closeWindow(hostWindows.get(id));
     return boardId;
   }));
 }
@@ -904,6 +924,7 @@ function flushWindow(w, ms = 2000) {
 const unflushed = () => (SMOKE || REPRO ? [] : [...winState.values()].filter((st) => !st.flushed && !st.win.isDestroyed()));
 
 app.on('before-quit', (e) => {
+  quitting = true;
   const left = unflushed();
   if (left.length) {
     e.preventDefault();

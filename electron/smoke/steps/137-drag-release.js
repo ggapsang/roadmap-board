@@ -23,7 +23,14 @@ export default {
         if (out.length === 2) break;
       }
       return out; })()`);
-    const [A, B] = await pick();
+    // 보드는 오늘로 스크롤해 연다 — 날짜에 따라 오늘 둘레에 막대 카드가 없을 수 있어(2026-12-08 그렇게 실패) 막대 카드가 있는 데로 옮긴다
+    let [A, B] = await pick();
+    if (!A || !B) {
+      await js(`(async () => { const c = [...document.querySelectorAll('#grid .ev:not(.container):not(.ms)')]
+        .find((x) => x.getBoundingClientRect().width >= 30 && x.getBoundingClientRect().height >= 16);
+        c?.scrollIntoView({ block: 'center', inline: 'nearest' }); await new Promise((s) => setTimeout(s, 200)); return !!c; })()`);
+      [A, B] = await pick();
+    }
     if (!A || !B) return { error: '누를 카드 없음' };
     const bar = await js(`(() => { const b = document.querySelector('.bar')?.getBoundingClientRect();
       return b ? { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) } : null; })()`);
