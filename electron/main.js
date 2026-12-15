@@ -89,6 +89,10 @@ if (SMOKE || REPRO) {
   app.commandLine.appendSwitch('disable-background-timer-throttling');
 }
 
+// 작업 표시줄 앱 식별(AUMID) — 정하지 않으면 개발 실행(npm start)은 electron.exe 경로로 묶여 Electron 아이콘으로 보이고(2026-12-15 사용자),
+// Windows 알림도 설치판 바로가기(appId)와 이어지지 않는다. 설치판 appId와 같게 둔다.
+if (process.platform === 'win32') app.setAppUserModelId('kr.daim.wolfpack');
+
 protocol.registerSchemesAsPrivileged([{
   scheme: 'app',
   privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
