@@ -5,7 +5,7 @@
  * 그래서 커스텀 app:// 프로토콜을 등록해 정적 파일을 돌려준다.
  * nodeIntegration은 끄고, DB 접근은 preload가 노출한 IPC로만 한다.
  */
-import { app, BrowserWindow, protocol, net, ipcMain, shell, dialog, Menu, nativeTheme, Tray, nativeImage } from 'electron';
+import { app, BrowserWindow, protocol, net, ipcMain, shell, dialog, Menu, nativeTheme, Tray, nativeImage, clipboard, ClipboardItem } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -789,8 +789,29 @@ function registerIpc() {
       filters: [{ name: 'PNG 이미지', extensions: ['png'] }],
     });
     if (!filePath) return { ok: false, error: null };
+    try {
+      fs.writeFileSync(filePath, await captureBoard(e.sender, clip));
+      return { ok: true, data: filePath };
+    } catch (err) {
+      return { ok: false, error: String(err?.message ?? err) };
+    }
+  });
+  // 같은 그림을 파일 대신 클립보드로(2026-12-15 사용자 — 내보내기 미리보기의 '클립보드로 복사'). 붙여 넣는 곳(PPT·메신저)이 이미지로 받는다.
+  // Electron 44의 clipboard는 W3C 방식(write([ClipboardItem]))뿐이다 — image/png를 넣으면 Windows엔 PNG와 비트맵(DIB)이 함께 들어간다.
+  ipcMain.handle('export:png-copy', async (e, clip) => {
+    try {
+      const png = await captureBoard(e.sender, clip);
+      const { width, height } = nativeImage.createFromBuffer(png).getSize();
+      if (!width || !height) return { ok: false, error: '그림을 만들지 못했습니다' };
+      await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })]);
+      return { ok: true, data: { width, height } };
+    } catch (err) {
+      return { ok: false, error: String(err?.message ?? err) };
+    }
+  });
 
-    const wc = e.sender;
+  /** 보드의 한 영역(clip, 보드 px·scale 배)을 PNG 바이트로 — 뷰포트 밖까지(CDP captureBeyondViewport) */
+  async function captureBoard(wc, clip) {
     let attached = false;
     // 개발자 도구가 열려 있으면 CDP 디버거가 이미 붙어 있어 attach가 실패한다.
     // 잠시 닫았다가 캡처 후 다시 연다 (npm run dev로 켠 경우의 실패를 막는다).
@@ -807,15 +828,12 @@ function registerIpc() {
           x: clip.x, y: clip.y, width: clip.width, height: clip.height, scale: clip.scale ?? 2,
         },
       });
-      fs.writeFileSync(filePath, Buffer.from(data, 'base64'));
-      return { ok: true, data: filePath };
-    } catch (err) {
-      return { ok: false, error: String(err?.message ?? err) };
+      return Buffer.from(data, 'base64');
     } finally {
       if (attached) { try { wc.debugger.detach(); } catch { /* noop */ } }
       if (devtoolsWasOpen) { try { wc.openDevTools(); } catch { /* noop */ } }
     }
-  });
+  }
 
   /**
    * 보드 전체를 PDF 한 장으로. 페이지를 보드 크기에 맞춰 잘리지 않게 한다.

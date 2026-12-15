@@ -318,6 +318,8 @@ async function boot() {
     // 내보내기 미리보기 — 보드를 고칠 수 없는 동안이라 단축키(되돌리기·삭제·탭)를 받지 않는다. Esc로 나온다
     if (exportPreview.active) {
       if (e.key === 'Escape') { e.preventDefault(); exportPreview.close(); }
+      // Ctrl+C — PNG면 그림을 클립보드로(미리보기 '클립보드로 복사')
+      else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'c' && exportPreview.copy()) e.preventDefault();
       return;
     }
     // 브라우저처럼 탭 조작 — 런처가 떠 있어도, 입력 중이어도 먼저 받는다. 공유 화면에는 탭이 없다

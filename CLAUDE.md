@@ -305,7 +305,8 @@ src/               렌더러 (프레임워크 없음, ES 모듈)
    회색 책상(`--preview-desk`) 위 종이(10-28 사용자 — 미리보기에 들어왔는지 헷갈리지 않게, 기본은 한 장이 다 보이게 줄여서). 종이는 보드
    자체다(`body.export-preview`, 고칠 수 없다 — `.cal`을 내보낼 크기로 자르고 안쪽 폭은 100%에서 잰 `--xp-w`로 못 박는다, 배율은
    `view.boardZoom`을 저장 없이 빌린다). 종이 그림자는 떠 있는 층으로 본다(규약 4). 트랙 색 범위(`exportTrackFill`: 칸 전체·머리만,
-   이 PC 설정)도 거기서 고른다. 저장·인쇄는 미리보기를 닫고 원래 길로 찍는다. 내보낼 모양을 바꾸는 CSS는
+   이 PC 설정)도 거기서 고른다. 저장·인쇄·**클립보드로 복사**(PNG만, Ctrl+C, 2026-12-15 사용자 — 메인 `export:png-copy`가 저장과 같은
+   `captureBoard`로 찍어 클립보드에. Electron 44의 `clipboard`는 `write([ClipboardItem])`뿐 — `writeImage` 없음)는 미리보기를 닫고 원래 길로 찍는다. 내보낼 모양을 바꾸는 CSS는
    `print.css`에서 `.exporting`·`.export-preview`·`@media print` 셋에 같이 건다.
 30. **호스팅은 떼어 낸 독립 사본이다 (docs/SHARE.md, 2026-10-12 사용자).** 사본·이력은 `hosting`·`hosting_op`(024)에만 쓰고 4대상에는
    거두기 전까지 쓰지 않는다. `hosting.source_board_id`는 SET NULL(원래 보드가 지워져도 독립 보드로 거둔다 — 규약 18의 의도적 예외).

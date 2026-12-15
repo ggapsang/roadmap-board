@@ -189,6 +189,27 @@ const fileBase = (store) =>
 export const aiFileName = (store) => `${fileBase(store)}-${stamp()}-AI.yaml`;
 
 /**
+ * 클립보드 복사 배율 — 저장처럼 2배로 찍되 그림이 COPY_MAX_PX를 넘으면 줄인다(1배까지). 클립보드는 압축 없는 비트맵으로 들고 있어
+ * 큰 보드를 2배로 넣으면 수백 MB가 된다 — 붙여 넣는 곳(PPT·메신저)이 버벅이거나 받지 못한다.
+ */
+const COPY_MAX_PX = 16e6;
+export const copyScale = (w, h) => Math.max(1, Math.min(2, Math.sqrt(COPY_MAX_PX / Math.max(1, w * h))));
+
+/** PNG를 파일 대신 클립보드로(내보내기 미리보기 '클립보드로 복사') — 저장과 같은 그림. 실패하면 false(미리보기로 돌아간다) */
+export async function copyPng(adapter) {
+  if (!adapter.copyPng) { toast('클립보드 복사는 앱에서만 됩니다', 'warn'); return false; }
+  try {
+    const got = await withExpandedBoard(({ x, y, width, height }) =>
+      adapter.copyPng({ x, y, width, height, scale: copyScale(width, height) }));
+    toast(`클립보드에 복사했습니다 (${got?.width ?? '?'} × ${got?.height ?? '?'}) — Ctrl+V로 붙여 넣으세요`);
+    return true;
+  } catch (err) {
+    toast('클립보드로 복사하지 못했습니다: ' + err.message, 'warn');
+    return false;
+  }
+}
+
+/**
  * 주의: PNG 캡처는 창이 화면에 보이는 상태여야 한다. Chromium이 숨겨진 창에는
  * 프레임을 만들지 않아 캡처가 응답하지 않는다.
  */
@@ -250,6 +271,8 @@ export const exportPreview = {
   get active() { return !!preview; },
   get format() { return preview?.format ?? null; },
   close() { preview?.close(); },
+  /** Ctrl+C — PNG 형식이면 클립보드로 복사 */
+  copy() { return preview?.copy() ?? false; },
   /** Ctrl+휠 — 미리보기 안에서만 배율을 바꾼다(보드 배율 설정은 건드리지 않는다) */
   wheel(dir) { preview?.wheel(dir); },
 };
@@ -293,6 +316,10 @@ export function openExportPreview(opts) {
     on: { change: (e) => { exportMemos.set(e.target.checked); crop(); } } });
   const sizeText = el('div.xp-desc', { id: 'xp-size' });
   const goBtn = el('button.btn.cta.wide', { type: 'button', id: 'xp-go', on: { click: () => go() } });
+  // PNG만 — 같은 그림을 파일 대신 클립보드로(2026-12-15 사용자)
+  const canCopy = !!adapter.copyPng;
+  const copyBtn = el('button.btn.outline.wide', { type: 'button', id: 'xp-copy', text: '클립보드로 복사',
+    title: '파일로 저장하지 않고 이 그림을 클립보드로 — 다른 프로그램에서 Ctrl+V로 붙여 넣기 (Ctrl+C)', on: { click: () => go('copy') } });
   const side = el('aside.xp-side', { id: 'xpSide', attrs: { 'aria-label': '내보내기' } }, [
     el('header.xp-head', {}, [
       el('button.btn.icon', { type: 'button', id: 'xp-back', title: '보드로 돌아가기 (Esc)', attrs: { 'aria-label': '보드로 돌아가기' },
@@ -308,6 +335,7 @@ export function openExportPreview(opts) {
     el('div.xp-sect', { text: '크기' }), sizeText,
     el('div.grow'),
     goBtn,
+    copyBtn,
     el('button.btn.outline.wide', { type: 'button', id: 'xp-close', text: '닫기', title: '보드로 돌아가기 (Esc)', on: { click: () => close() } }),
   ]);
   const zoomLabel = el('span.xp-zoom-val');
@@ -327,6 +355,10 @@ export function openExportPreview(opts) {
     const mul = preview?.format === 'png' ? 2 : 1;
     sizeText.textContent = `${page.width.toLocaleString()} × ${page.height.toLocaleString()} px`
       + (mul > 1 ? ` · 저장은 2배(${(page.width * mul).toLocaleString()} × ${(page.height * mul).toLocaleString()})` : '');
+    const cs = copyScale(page.width, page.height);
+    if (mul > 1 && canCopy && cs < 2) {
+      sizeText.textContent += ` · 복사는 크기 때문에 ${cs.toFixed(2).replace(/\.?0+$/, '')}배(${Math.round(page.width * cs).toLocaleString()} × ${Math.round(page.height * cs).toLocaleString()})`;
+    }
     if (fitMode !== 'custom') fit(fitMode);
   }
   function setZ(z) {
@@ -357,11 +389,12 @@ export function openExportPreview(opts) {
     pressed(fmtSeg, key);
     fmtDesc.textContent = f.desc;
     goBtn.textContent = f.go;
+    copyBtn.hidden = !(key === 'png' && canCopy);
     crop();
   }
   const onResize = () => { if (fitMode !== 'custom') fit(fitMode); };
   let busy = false;
-  async function go() {
+  async function go(how = 'save') {
     if (busy) return;
     busy = true;
     const f = preview.format;
@@ -369,6 +402,7 @@ export function openExportPreview(opts) {
     let done;
     try {
       if (f === 'print') { window.print(); done = true; }
+      else if (how === 'copy') done = await atFullSize(() => copyPng(adapter));
       else done = await atFullSize(() => (f === 'png' ? exportPng(adapter, store) : exportPdf(adapter, store)));
     } finally { busy = false; }
     if (!done) openExportPreview({ ...opts, format: f });     // 저장 창에서 취소 — 미리보기로 돌아간다
@@ -385,7 +419,12 @@ export function openExportPreview(opts) {
     scroll.scrollLeft = saved.scrollLeft;
   }
 
-  preview = { format, pick, close, wheel };
+  const copy = () => {
+    if (preview?.format !== 'png' || !canCopy) return false;
+    go('copy');
+    return true;
+  };
+  preview = { format, pick, close, wheel, copy };
   syncExportMemos();
   syncExportTrackFill();
   document.body.append(side, zoomBar, badge);

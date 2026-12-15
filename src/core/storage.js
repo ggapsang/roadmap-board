@@ -126,6 +126,7 @@ export class ElectronAdapter extends StorageAdapter {
   info() { return this.api.info(); }
   exportJson(json, suggested) { return this.api.exportJson(json, suggested); }
   exportPng(clip, suggested) { return this.api.exportPng(clip, suggested); }
+  copyPng(clip) { return this.api.copyPng(clip); }
   exportPdf(size, suggested) { return this.api.exportPdf(size, suggested); }
   importJson() { return this.api.importJson(); }
 }
@@ -326,6 +327,7 @@ export class HostedAdapter extends StorageAdapter {
     // 호스트 창은 내보내기(PNG·PDF·JSON)를 앱 기능 그대로 쓴다
     if (api) {
       this.exportPng = (clip, suggested) => api.exportPng(clip, suggested);
+      this.copyPng = (clip) => api.copyPng(clip);
       this.exportPdf = (size, suggested) => api.exportPdf(size, suggested);
       this.exportJson = (json, suggested) => api.exportJson(json, suggested);
     }

@@ -73,6 +73,7 @@ contextBridge.exposeInMainWorld('roadmapDB', {
   info: () => call('db:info'),
 
   exportPng: (clip, suggested) => call('export:png', clip, suggested),
+  copyPng: (clip) => call('export:png-copy', clip),
   exportPdf: (size, suggested) => call('export:pdf', size, suggested),
 
   exportJson: (json, suggested) => call('file:export', json, suggested),
