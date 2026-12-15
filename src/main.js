@@ -35,6 +35,7 @@ import { SessionUi, joinAsGuest } from './ui/session.js';
 import { renderHostingList, startHosting, harvest } from './ui/hosting.js';
 import { HistoryUI } from './ui/history.js';
 import { BranchUI } from './ui/branch.js';
+import { McpUI } from './ui/mcp.js';
 
 /** 글을 쓰는 입력 칸 — 여기서는 Ctrl+Z/Y가 그 칸의 글자 되돌리기다. 날짜·체크박스·숫자 등은 보드 되돌리기로 넘긴다 */
 const TEXT_INPUTS = new Set(['text', 'search', 'email', 'url', 'tel', 'password']);
@@ -613,8 +614,15 @@ async function boot() {
     if (branchUi.current) $('btnHost').hidden = true;          // 호스팅은 메인 보드에서만(docs/SHARE.md)
     if (historyUi) historyUi.branchFrom = (c) => branchUi.create({ fromCommit: c });
   }
+  // ── MCP(Claude 연결) — 도구 막대 'MCP'(docs/BRANCH.md §11). 브랜치 창에서도 같은 설정을 본다
+  const mcpApi = !session ? window.roadmapDB?.mcp ?? null : null;
+  let mcpUi = null;
+  if (mcpApi) {
+    mcpUi = new McpUI({ api: mcpApi, branchUi });
+    await mcpUi.init();
+  }
 
-  Object.assign(globalThis, { __roadmap: { store, view, board, adapter, launcher, tabs, openProject, graphView, itemPanel, session, get sessionUi() { return sessionUi; }, get historyUi() { return historyUi; }, get branchUi() { return branchUi; } } });
+  Object.assign(globalThis, { __roadmap: { store, view, board, adapter, launcher, tabs, openProject, graphView, itemPanel, session, get sessionUi() { return sessionUi; }, get historyUi() { return historyUi; }, get branchUi() { return branchUi; }, get mcpUi() { return mcpUi; } } });
 }
 
 /** 프로젝트를 열기 전의 빈 문서 */

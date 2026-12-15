@@ -78,3 +78,26 @@ body.in-branch .tabbar{background:var(--surface-group)}
 .mg-head{display:flex;align-items:center;gap:var(--u2);font-size:13px}
 .mg-head .muted{margin-left:auto}
 .mg-lines{display:flex;flex-direction:column;gap:var(--u1-5);margin-top:var(--u1-5);padding-left:var(--u6)}
+
+/* ── MCP(도구 막대) — docs/BRANCH.md §11 ── */
+.mcp-dot{width:8px;height:8px;border-radius:50%;margin-right:var(--u1-5);background:var(--text-tertiary);flex:none}
+.mcp-dot.on{background:var(--border-strong)}
+.mcp-dot.linked{background:var(--state-done)}
+.menu-pop.mcp-pop{width:380px;padding:var(--u3);display:flex;flex-direction:column;gap:var(--u2)}
+.mcp-status{margin-left:auto;font-size:12px;color:var(--text-tertiary)}
+.mcp-status.linked{color:var(--text-secondary)}
+.mcp-mode{align-self:flex-start}
+.menu-pop.mcp-pop .mcp-mode button{display:inline-flex;width:auto;align-items:center}
+.mcp-note{font-size:12px;color:var(--text-tertiary)}
+.menu-pop.mcp-pop .mcp-row{display:flex;width:100%;align-items:center;justify-content:space-between;height:var(--u8);padding:0 var(--u2);
+  border-top:1px solid var(--border-subtle);border-radius:0;font-size:13px}
+.mcp-row .muted{font-size:12px;color:var(--text-tertiary)}
+.mcp-boards{max-height:220px;overflow:auto;display:flex;flex-direction:column;gap:var(--u1);padding:0 var(--u2)}
+.mcp-board{display:flex;align-items:center;gap:var(--u2);font-size:13px;min-height:var(--u7)}
+.mcp-board .mcp-hid{display:none;margin-left:auto;font-size:11px;color:var(--text-tertiary)}
+.mcp-board.off span:nth-child(2){color:var(--text-tertiary)}
+.mcp-board.off .mcp-hid{display:inline}
+.mcp-copy{display:flex;align-items:center;gap:var(--u2);padding-top:var(--u2);border-top:1px solid var(--border-subtle);font-size:12px}
+.mcp-copy .muted{margin-right:auto;color:var(--text-tertiary)}
+.menu-pop.mcp-pop .mcp-copy button{display:inline-flex;width:auto;height:var(--u7);padding:0 var(--u2-5);align-items:center}
+.menu-pop.mcp-pop .mcp-copy button{border:1px solid var(--border-default);border-radius:var(--r-control)}

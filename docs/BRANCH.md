@@ -1,4 +1,4 @@
-# 브랜치와 커밋 — 설계 (2026-12-15 · 1·2단계 구현)
+# 브랜치와 커밋 — 설계 (2026-12-15 · 1~4단계 구현)
 
 > Claude(MCP)와 같이 편집하고, **누가(나·Claude) 무엇을 왜 바꿨는지** 남겨 언제든 되돌리거나 과거 시점에서 다시 갈라져 나가기 위한
 > 작업 기록 구조. 깃의 작업 폴더·커밋·브랜치·머지를 빌려 온다. 화면 시안은 §13.
@@ -146,18 +146,28 @@ branch(id, name, scope_json, base_commit_id, file, status, created_at, merged_at
 
 ## 11. Claude 연결 (MCP)
 
-- **길**: Claude(데스크톱 앱·Claude Code)는 `WOLFPACK.exe --mcp`(stdio 다리)를 띄우고, 다리는 떠 있는 앱의 이름 있는 파이프로 요청을 넘긴다
-  (앱이 꺼져 있으면 트레이로 띄운다). 다리 모드는 창·트레이·단일 실행 잠금을 건드리지 않는다. 서버(도구 처리)는 앱 메인 프로세스 안.
+- **길**: Claude(데스크톱 앱·Claude Code)는 stdio 다리 `electron/mcp/bridge.cjs`를 띄운다 — 앱 실행 파일을 Node로(`ELECTRON_RUN_AS_NODE=1`,
+  창·GPU 없음) 돌리는 작은 스크립트다(Electron 메인 프로세스는 Windows에서 stdin을 읽지 못해 `--mcp` 플래그 방식은 버렸다). 다리는 떠 있는 앱의
+  이름 있는 파이프(`\\.\pipe\wolfpack-mcp-<DB 경로 해시>` — `--db`로 연 앱끼리 섞이지 않는다)로 줄 단위 JSON-RPC를 그대로 넘기고, 앱이 꺼져
+  있으면 `--background`(첫 창을 트레이에 숨김)로 띄운다. 설치판의 다리 파일은 `asarUnpack`. 서버(`electron/mcp/server.js`·`protocol.js`·`tools.js`)는
+  앱 메인 프로세스 안 — SDK 없이 initialize·tools/list·tools/call·ping만. 연결 설정(다리 명령·인자·환경)은 앱이 만들어 복사해 준다.
 - **모드**(이 PC 설정): 끔 / 읽기만 / **브랜치에서 작업(기본)** / 메인에 바로(Claude 호출마다 메인에 Claude 커밋 — 되돌릴 수 있다). 보드마다
   **공개 범위 설정**(보드마다 공개/비공개, 보드 표시 값) — 비공개 보드의 칸은 읽기·범위·검색·그래프 어디에도 나가지 않는다. 연결 상태·모드·공개 범위·
   연결 설정 복사(Claude Desktop JSON / Claude Code 명령)는 도구 막대 **MCP** 단추의 팝오버에.
-- **도구(초안)** — 화면의 말로 이름 짓되 설명에 시스템 개념을 담는다(관계 5종, 동일=작업, 조합=구성).
-  - 읽기: `list_boards`, `read_board`(메인/브랜치, 요약·전체), `search_events`, `get_event`(놓인 보드·관계·포함), `graph_neighbors`
+- **도구** — 화면의 말로 이름 짓되 설명(서버 instructions)에 시스템 개념을 담는다(관계 5종, 동일=작업, 조합=구성).
+  - 읽기: `list_boards`, `read_board`(메인/브랜치, 요약·전체 — `repo.load`만, 저장 기준(`openView`)을 건드리지 않는다), `search_events`,
+    `get_event`(놓인 보드·관계·포함 — 그래프 이웃도 이것으로), `read_guide`(JSON_FOR_LLM.md)
   - 기록: `list_commits`(거르개: 작성자·보드·기간), `get_commit`, `cell_lineage`, `track_claude_work`
   - 브랜치: `create_branch`(범위·과거 커밋·**지시 원문 필수**), `apply_changes`(브랜치, 변경 묶음, **이유 필수**, `dry_run`) → Claude 커밋,
     `branch_status`(메인과의 충돌 예상·합친 몫), `pull_from_main`, `request_review`(사용자에게 '검토 요청' 알림 — 합치기는 사용자만)
   - 변경 묶음 형식은 반출 JSON 용어(JSON_FOR_LLM.md)를 따른다. 새 이벤트는 임시 id(`new-1`) → 서버가 전역 id를 준다.
-- 지시 원문은 Claude가 넘겨야만 남는다(앱은 대화를 못 본다) — 필수 입력으로 받고, 사용자가 검토 화면에서 고칠 수 있다.
+    op: `update_event`(ti·s·e·ty·st·og·pg·note) · `add_event`(parent 안에, `task`면 태스크) · `move` · `remove`(그 자리에서 빼기 — 이벤트 삭제 아님) ·
+    `add_relation`(dep·ref) · `remove_relation`. 한 묶음 = 한 트랜잭션 = Claude 커밋 하나. 순환(포함·선행)·범위 밖·비공개 보드 일정은 거절.
+    쓰기 전 `autoCommit`으로 사용자가 안 남긴 편집을 '내 작업'으로 떼어 둔다 — Claude 커밋에 사용자 편집이 섞이지 않는다.
+    동일(합치기)·조합·보드·트랙 만들기·영구 삭제 같은 DB 전체 작업은 도구로 주지 않는다(사용자가 앱에서).
+- 지시 원문은 Claude가 넘겨야만 남는다(앱은 대화를 못 본다) — 필수 입력으로 받는다.
+- Claude가 쓰거나 브랜치를 만들거나 검토를 요청하면 앱에 알림(토스트 — '브랜치 열기'·'메인에 합치기…', 검토 요청은 Windows 알림도). 그 저장소를 연
+  창은 다시 읽는다(`boards:stale`).
 - 사용자와 Claude의 대화는 Claude 쪽 채팅에서만 한다 — 앱에 의견 창을 두지 않는다(2026-12-15 사용자). 채팅의 지시는 Claude가 커밋에 붙인다.
 
 ## 12. 용량 (2026-12-15 실제 DB 복사본으로 잼)

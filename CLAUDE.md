@@ -59,6 +59,9 @@ electron/          메인 프로세스 — 창, IPC, SQLite
   history/           변경 기록(docs/BRANCH.md) — snapshot.js(데이터 → 칸 지도·차이·되쓰기), index.js(History: 커밋·되돌리기·이 시점으로·계보),
                      branches.js(BranchManager: 브랜치 파일·범위·칸 단위 3방향 합치기·가져오기). 창마다 메인/브랜치(winState st.store) —
                      guard가 요청 동안 db·repo·history를 그 저장소 것으로 바꿔 끼운다(그래서 guard 안 처리는 동기여야 한다)
+  mcp/               Claude 연결(docs/BRANCH.md §11) — bridge.cjs(stdio 다리: 앱 실행 파일을 ELECTRON_RUN_AS_NODE로 돌려 이름 있는 파이프로 넘김,
+                     앱이 꺼져 있으면 --background로 띄움, 설치판은 asarUnpack), server.js(McpHost: 파이프 서버·모드 userData/mcp.json·연결 설정),
+                     protocol.js(줄 단위 JSON-RPC — SDK 없음), tools.js(도구·변경 묶음 op·공개 범위 거르개. 읽기는 repo.load만 — openView 금지)
   hosting/index.js   보드 호스팅(docs/SHARE.md) — 사본·이력(hosting·hosting_op)·사내망 웹 서버(SSE+POST)·변경 순서 매기기
 
 src/               렌더러 (프레임워크 없음, ES 모듈)
@@ -88,6 +91,7 @@ src/               렌더러 (프레임워크 없음, ES 모듈)
     session.js         공유(호스팅) 화면 — 위쪽 막대·참가자·이름 표식(호스트 창·참가자 브라우저 공통)
     history.js         변경 기록 단추·팝오버 · 변경 이력 패널(되돌리기·이 시점으로)
     branch.js          탭 줄 맨 앞 '메인 ▾' — 브랜치 만들기·오가기·합치기·가져오기·닫기
+    mcp.js             도구 막대 'MCP' — 연결 상태·모드·공개 범위 설정·연결 설정 복사, Claude 작업 알림
     hosting.js         호스팅 시작 · 첫 화면 호스팅 목록 · 거두기(3방향 합치기 충돌 고르기)
     board/             축 · 헤더 · 카드 · 화살표 · 드래그 · 메모(memos.js — 포스트잇, 이벤트 아님) · 비고 미리보기(notetip.js — 호버, 화면만)
     panels/            일정 편집(속성·매핑·스타일·상세 — 트랙 머리를 누르면 같은 패널의 트랙 모드: 제목·별칭·기간·비고·항등·조합·채우기,

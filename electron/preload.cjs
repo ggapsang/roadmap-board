@@ -63,6 +63,16 @@ contextBridge.exposeInMainWorld('roadmapDB', {
     rename: (id, name) => call('branch:rename', id, name),
     close: (id) => call('branch:close', id),
   },
+  // MCP(Claude 연결) — docs/BRANCH.md §11
+  mcp: {
+    state: () => call('mcp:state'),
+    setMode: (m) => call('mcp:setMode', m),
+    boards: () => call('mcp:boards'),
+    setPublic: (id, pub) => call('mcp:setPublic', id, pub),
+    config: (kind, copy) => call('mcp:config', kind, copy),
+    onState: (cb) => ipcRenderer.on('mcp:state', (_e, s) => cb(s)),
+    onEvent: (cb) => ipcRenderer.on('mcp:event', (_e, p) => cb(p)),
+  },
   // 커밋(변경 기록) — docs/BRANCH.md
   history: {
     pending: () => call('history:pending'),

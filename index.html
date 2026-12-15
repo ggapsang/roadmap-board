@@ -56,6 +56,26 @@
     <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="9" cy="18" r="2.5"/><path d="M8.2 7.2 15.7 8M7 8.3l1.3 7.4M16.6 10.1l-5.9 6.2"/></svg>그래프</button>
   <button class="btn" id="btnHost" type="button" hidden title="호스팅 — 이 보드를 떼어 낸 사본을 사내망에 열어 함께 보고 고칩니다(원래 보드와 따로 운영, 나중에 거둡니다)">
     <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/></svg>호스팅</button>
+  <div class="menu" id="mcpWrap" hidden>
+    <button class="btn" id="btnMcp" type="button" aria-haspopup="true" aria-expanded="false" title="MCP">
+      <span class="mcp-dot" id="mcpDot" aria-hidden="true"></span>MCP</button>
+    <div class="menu-pop mcp-pop" id="mcpPop" hidden>
+      <div class="rec-head"><b>MCP</b><span class="mcp-status" id="mcpStatus"></span></div>
+      <div class="seg mcp-mode" id="mcpMode" role="group" aria-label="모드">
+        <button type="button" data-mode="off" aria-pressed="false">끔</button>
+        <button type="button" data-mode="read" aria-pressed="false">읽기만</button>
+        <button type="button" data-mode="branch" aria-pressed="false">브랜치에서 작업</button>
+        <button type="button" data-mode="direct" aria-pressed="false">메인에 바로</button>
+      </div>
+      <div class="muted mcp-note" id="mcpModeNote"></div>
+      <button class="mcp-row" id="mcpPublicToggle" type="button" aria-expanded="false"><span>공개 범위 설정</span><span class="muted" id="mcpPublicSum"></span></button>
+      <div class="mcp-boards" id="mcpBoards" hidden></div>
+      <div class="mcp-copy"><span class="muted">연결 설정 복사</span>
+        <button class="btn outline" type="button" data-copy="desktop">Claude Desktop</button>
+        <button class="btn outline" type="button" data-copy="code">Claude Code</button>
+      </div>
+    </div>
+  </div>
   <div class="menu" id="recWrap" hidden>
     <button class="btn" id="btnRecord" type="button" aria-haspopup="true" aria-expanded="false" title="변경 기록 — 마지막 기록 뒤 바뀐 것을 한 줄 메시지와 함께 남기고, 변경 이력을 봅니다">
       <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg>변경 기록<span class="rec-count" id="recCount" hidden></span></button>

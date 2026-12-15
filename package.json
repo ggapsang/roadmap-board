@@ -40,7 +40,8 @@
       "docs/JSON_FOR_LLM.md"
     ],
     "asarUnpack": [
-      "**/*.node"
+      "**/*.node",
+      "electron/mcp/bridge.cjs"
     ],
     "win": {
       "target": [

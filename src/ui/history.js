@@ -20,7 +20,7 @@ const FIELD = {
   },
   rel: { type: '종류', from_id: '출발', to_id: '도착' },
   board: {
-    name: '보드 이름', start_date: '표시 시작', end_date: '표시 끝', doc_version: '문서 버전', root_event_id: '루트', ord: '목록 순서',
+    name: '보드 이름', start_date: '표시 시작', end_date: '표시 끝', doc_version: '문서 버전', root_event_id: '루트', ord: '목록 순서', mcp_public: 'MCP 공개',
     'meta.display': '표시 설정', 'meta.arrows': '화살표 모양', 'meta.memos': '메모', 'meta.hidden': '숨긴 하위 카드',
     'meta.hiddenTracks': '숨긴 트랙', 'meta.statusLabels': '상태 이름', 'meta.contains': '포함 표시',
   },

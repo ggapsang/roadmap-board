@@ -5,7 +5,7 @@
  * 그래서 커스텀 app:// 프로토콜을 등록해 정적 파일을 돌려준다.
  * nodeIntegration은 끄고, DB 접근은 preload가 노출한 IPC로만 한다.
  */
-import { app, BrowserWindow, protocol, net, ipcMain, shell, dialog, Menu, nativeTheme, Tray, nativeImage, clipboard, ClipboardItem } from 'electron';
+import { app, BrowserWindow, protocol, net, ipcMain, shell, dialog, Menu, nativeTheme, Tray, nativeImage, clipboard, ClipboardItem, Notification } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -14,6 +14,7 @@ import { BoardRepository } from './db/repository.js';
 import { HostingManager } from './hosting/index.js';
 import { History } from './history/index.js';
 import { BranchManager } from './history/branches.js';
+import { McpHost, pipePath, connectionConfig } from './mcp/server.js';
 // 스모크 — 기본 점검 + 고친 코드에 닿는 단계만(electron/smoke/). 렌더러와 같은 시드를 쓴다.
 import { runSmoke } from './smoke/index.js';
 
@@ -24,6 +25,8 @@ const DEV = process.argv.includes('--dev');
 const SMOKE = process.argv.includes('--smoke');
 /** --repro : --db(복사본)로 조합(구성)·합치기 왕복을 점검한다. DB를 고쳐 쓰므로 복사본만. */
 const REPRO = process.argv.includes('--repro');
+/** --background : 창을 띄우지 않고 트레이로 시작한다(다리가 꺼진 앱을 띄울 때) */
+const BACKGROUND = process.argv.includes('--background');
 /** --shot <디렉터리> : 스모크 중 화면을 캡처한다 */
 function shotDir() {
   const i = process.argv.indexOf('--shot');
@@ -101,6 +104,8 @@ let history = null;
 /** 브랜치(docs/BRANCH.md §6) — 창마다 메인 또는 브랜치 하나(winState st.store). MAIN은 메인 DB의 {db, repo, history} */
 let branches = null;
 let MAIN = null;
+/** MCP 서버(앱 안) — electron/mcp/server.js */
+let mcp = null;
 /** 호스팅 id → 그 호스팅을 고치는 호스트 창(호스팅 창은 같은 렌더러를 ?hosting=id로 띄운다 — 탭·런처 없이 사본 하나만) */
 const hostWindows = new Map();
 
@@ -256,7 +261,8 @@ function createWindow(open = null) {
 
   // 스모크에서도 창을 띄운다. Chromium은 보이지 않는 창에 프레임을 만들지 않아
   // Page.captureScreenshot(PNG 내보내기)이 응답하지 않는다.
-  w.once('ready-to-show', () => { if (SMOKE) w.showInactive(); else w.show(); });
+  // --background(다리가 띄운 앱)면 첫 창은 트레이에 숨긴 채로 — 트레이 아이콘으로 연다
+  w.once('ready-to-show', () => { if (SMOKE) w.showInactive(); else if (BACKGROUND && first && tray) st.tray = true; else w.show(); });
   // 탭을 끌어 뺀 창은 그 탭(보드·그래프)을 바로 연다
   const q = new URLSearchParams();
   if (open?.board != null) q.set('board', String(open.board));
@@ -878,6 +884,17 @@ function registerIpc() {
     return branches.close(id);
   }));
 
+  // ── MCP(도구 막대 MCP 단추) — 연결 상태·모드·공개 범위·연결 설정 복사. 공개 범위는 메인 DB의 보드 값(커밋 칸으로도 남는다)
+  ipcMain.handle('mcp:state', plain(() => mcp?.state() ?? null));
+  ipcMain.handle('mcp:setMode', plain((_e, m) => mcp.setMode(m)));
+  ipcMain.handle('mcp:boards', plain(() => MAIN.db.prepare('SELECT id, name, mcp_public FROM board ORDER BY ord, id').all().map((b) => ({ id: b.id, name: b.name, public: !!b.mcp_public }))));
+  ipcMain.handle('mcp:setPublic', plain((_e, id, pub) => { MAIN.db.prepare('UPDATE board SET mcp_public = ? WHERE id = ?').run(pub ? 1 : 0, id); return true; }));
+  ipcMain.handle('mcp:config', plain((_e, kind, copy) => {
+    const text = connectionConfig(kind === 'desktop' ? 'desktop' : 'code', bridgeCommand());
+    if (copy) clipboard.writeText(text);
+    return text;
+  }));
+
   ipcMain.handle('db:info', guard(() => ({
     file: db.name,
     schema: db.pragma('user_version', { simple: true }),
@@ -1020,6 +1037,7 @@ app.whenReady().then(() => {
     mainDb: db, mainHistory: history, dir: path.join(path.dirname(file), `${path.basename(file).replace(/\.db$/i, '')}-branches`),
     openDb: openDatabase, makeRepo: (d) => new BoardRepository(d),
   });
+  if (!REPRO) startMcp(file);
   hosting = new HostingManager({
     db, root: ROOT, localOnly: SMOKE || REPRO,   // 검사 중엔 127.0.0.1에만(방화벽 창을 띄우지 않게)
     toHost: (id, msg) => { const w = hostWindows.get(id); if (w && !w.isDestroyed()) w.webContents.send('hosting:event', id, msg); },
@@ -1035,6 +1053,48 @@ app.whenReady().then(() => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
+
+/** 앱 안 MCP 서버 — 모드·공개 범위는 앱 화면(도구 막대 MCP)에서. 스모크는 이 PC 설정을 건드리지 않게 임시 설정 파일 */
+function startMcp(file) {
+  const sendAll = (ch, payload) => { for (const st of winState.values()) if (!st.win.isDestroyed()) st.win.webContents.send(ch, payload); };
+  mcp = new McpHost({
+    settingsFile: SMOKE ? path.join(app.getPath('temp'), `wolfpack-smoke-mcp-${process.pid}.json`) : path.join(app.getPath('userData'), 'mcp.json'),
+    pipe: pipePath(file), version: app.getVersion(),
+    host: {
+      ctx: (id) => (id == null ? MAIN : branches.ctx(id)),
+      mainDb: MAIN.db, branches,
+      // Claude가 쓴 저장소를 연 창들은 다시 읽는다
+      notify: (store) => { for (const st of winState.values()) if (!st.win.isDestroyed() && (st.store ?? null) === (store ?? null)) st.win.webContents.send('boards:stale', null); },
+      event: (p) => {
+        sendAll('mcp:event', p);
+        if (p.kind === 'review' && !SMOKE) {
+          try { new Notification({ title: `Claude 검토 요청 — ⎇ ${p.name}`, body: p.message || '브랜치를 열어 메인에 합칠지 보세요.' }).show(); } catch { /* 알림 못 띄움 */ }
+        }
+      },
+      guide: () => {
+        const md = fs.readFileSync(path.join(ROOT, 'docs', 'JSON_FOR_LLM.md'), 'utf8');
+        const i = md.indexOf('\n---');
+        return i >= 0 ? md.slice(md.indexOf('\n', i + 1) + 1) : md;
+      },
+    },
+    onState: () => sendAll('mcp:state', mcp.state()),
+  });
+  mcp.start();
+}
+
+/**
+ * 연결 설정에 넣을 명령 — 이 실행 파일을 Node로(ELECTRON_RUN_AS_NODE) 돌려 다리(electron/mcp/bridge.cjs)를 띄운다. 다리는 이 앱의 파이프로
+ * 붙고, 앱이 꺼져 있으면 '--' 뒤 명령으로 트레이에 띄운다(설치판 WOLFPACK.exe --background, 개발 실행 electron.exe <앱 폴더> --background).
+ * 설치판의 다리 파일은 asar 밖(asarUnpack)에 있다.
+ */
+function bridgeCommand() {
+  const bridge = app.isPackaged
+    ? path.join(process.resourcesPath, 'app.asar.unpacked', 'electron', 'mcp', 'bridge.cjs')
+    : path.join(HERE, 'mcp', 'bridge.cjs');
+  const appArgs = [...(app.isPackaged ? [] : [app.getAppPath()]), '--background'];
+  if (process.argv.includes('--db')) appArgs.push('--db', resolveDbPath());
+  return { command: process.execPath, args: [bridge, '--pipe', pipePath(resolveDbPath()), '--', process.execPath, ...appArgs], env: { ELECTRON_RUN_AS_NODE: '1' } };
+}
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
