@@ -49,6 +49,20 @@ contextBridge.exposeInMainWorld('roadmapDB', {
     ipcRenderer.send('app:flushed');
   }),
   eventAncestors: (id) => call('event:ancestors', id),
+  // 브랜치 — docs/BRANCH.md §6·§7
+  branch: {
+    list: () => call('branch:list'),
+    current: () => call('branch:current'),
+    create: (o) => call('branch:create', o),
+    enter: (id, boardId) => call('branch:enter', id, boardId),
+    status: (id) => call('branch:status', id),
+    mergePlan: (id, boards) => call('branch:mergePlan', id, boards),
+    merge: (id, opts) => call('branch:merge', id, opts),
+    pullPlan: (id) => call('branch:pullPlan', id),
+    pull: (id, opts) => call('branch:pull', id, opts),
+    rename: (id, name) => call('branch:rename', id, name),
+    close: (id) => call('branch:close', id),
+  },
   // 커밋(변경 기록) — docs/BRANCH.md
   history: {
     pending: () => call('history:pending'),

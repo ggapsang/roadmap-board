@@ -46,3 +46,35 @@
 .rv-item{display:flex;gap:var(--u2);align-items:flex-start;font-size:12px}
 .rv-item .hc-ch{flex:1}
 .rv-item select{flex:none}
+
+/* ── 메인·브랜치 전환 (branch.js) — 탭 줄 맨 앞. 브랜치 안이면 테두리로 드러낸다(색은 신호색 아님) ── */
+.store-lead{display:flex;align-items:center;flex:none;padding-right:var(--u2);margin-right:var(--u1);border-right:1px solid var(--border-subtle)}
+.store-btn{display:inline-flex;align-items:center;gap:var(--u1-5);height:calc(var(--tab-h) - var(--u2));padding:0 var(--u2-5);
+  border:1px solid transparent;border-radius:var(--r-control);background:none;color:var(--text-secondary);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.store-btn:hover{background:var(--bg-hover);color:var(--text-primary)}
+.store-btn.branch{border-color:var(--border-strong);color:var(--text-primary);background:var(--bg-panel)}
+.store-mark{font-size:14px}
+.store-name{max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.store-caret{font-size:10px;color:var(--text-tertiary)}
+.menu-pop.store-pop{position:fixed;right:auto;min-width:260px}
+.menu-pop.store-pop button{display:flex;align-items:center;gap:var(--u2);height:auto;min-height:var(--u8);padding:var(--u1-5) var(--u2-5)}
+.menu-pop.store-pop button[role="menuitemradio"]::before{content:"";display:inline-block;width:var(--u4);flex:none}
+.menu-pop.store-pop button[role="menuitemradio"][aria-checked="true"]::before{content:"✓"}
+.menu-note{margin-left:auto;font-size:11px;color:var(--text-tertiary)}
+body.in-branch .tabbar{background:var(--surface-group)}
+
+/* 브랜치 만들기·합치기 화면 */
+.br-form{display:flex;flex-direction:column;gap:var(--u2);min-width:420px}
+.br-row{display:flex;align-items:center;gap:var(--u3);font-size:13px;color:var(--text-secondary)}
+.br-row>span{flex:none;width:48px}
+.br-row input{flex:1;height:var(--u8);padding:0 var(--u2-5);border:1px solid var(--border-default);border-radius:var(--r-control);
+  background:var(--bg-input);color:var(--text-primary);font:inherit;font-size:13px}
+.br-sect{margin-top:var(--u2);font-size:12px;font-weight:600;color:var(--text-secondary)}
+.br-opt,.br-board{display:flex;align-items:center;gap:var(--u2);font-size:13px;color:var(--text-primary)}
+.br-boards{display:flex;flex-wrap:wrap;gap:var(--u1) var(--u4);padding-left:var(--u6);max-height:180px;overflow:auto}
+.mg{display:flex;flex-direction:column;gap:var(--u2);max-height:56vh;overflow:auto;min-width:520px}
+.mg-boards{display:flex;flex-wrap:wrap;gap:var(--u1) var(--u4)}
+.mg-group{border:1px solid var(--border-subtle);border-radius:var(--r-control);padding:var(--u2) var(--u3)}
+.mg-head{display:flex;align-items:center;gap:var(--u2);font-size:13px}
+.mg-head .muted{margin-left:auto}
+.mg-lines{display:flex;flex-direction:column;gap:var(--u1-5);margin-top:var(--u1-5);padding-left:var(--u6)}

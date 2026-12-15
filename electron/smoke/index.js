@@ -41,7 +41,7 @@ export const AREAS = {
   db: ['electron/db/', 'src/core/storage.js'],
   memo: ['src/ui/board/memos.js'],
   notetip: ['src/ui/board/notetip.js'],
-  history: ['electron/history/', 'src/ui/history.js', 'src/styles/history.css'],
+  history: ['electron/history/', 'src/ui/history.js', 'src/ui/branch.js', 'src/styles/history.css'],
   hosting: ['electron/hosting/', 'src/core/ops.js', 'src/core/merge3.js', 'src/ui/session.js', 'src/ui/hosting.js', 'src/styles/session.css'],
 };
 
@@ -147,6 +147,7 @@ export async function runSmoke(target, lib) {
     const file = resolveDbPath();
     try { db.close(); } catch { /* noop */ }
     for (const suffix of ['', '-wal', '-shm']) fs.rmSync(file + suffix, { force: true });
+    try { fs.rmSync(`${file.replace(/\.db$/i, '')}-branches`, { recursive: true, force: true }); } catch { /* 열린 브랜치 파일 — 임시 폴더라 그대로 둔다 */ }
     app.exit(ok ? 0 : 1);
   };
 

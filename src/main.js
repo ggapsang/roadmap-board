@@ -34,6 +34,7 @@ import { openHelp } from './ui/help.js';
 import { SessionUi, joinAsGuest } from './ui/session.js';
 import { renderHostingList, startHosting, harvest } from './ui/hosting.js';
 import { HistoryUI } from './ui/history.js';
+import { BranchUI } from './ui/branch.js';
 
 /** 글을 쓰는 입력 칸 — 여기서는 Ctrl+Z/Y가 그 칸의 글자 되돌리기다. 날짜·체크박스·숫자 등은 보드 되돌리기로 넘긴다 */
 const TEXT_INPUTS = new Set(['text', 'search', 'email', 'url', 'tel', 'password']);
@@ -603,8 +604,17 @@ async function boot() {
     adapter.onSaved = () => historyUi.scheduleCount();
     historyUi.refreshCount();
   }
+  // ── 브랜치 — 탭 줄 맨 앞 '메인 ▾'(docs/BRANCH.md §6). 브랜치 창은 그 브랜치 파일을 연다(메인이 요청마다 바꿔 끼운다)
+  const branchApi = !session ? window.roadmapDB?.branch ?? null : null;
+  let branchUi = null;
+  if (branchApi) {
+    branchUi = new BranchUI({ api: branchApi, adapter, tabs, before: historyUi?.before, afterWide: historyUi?.afterWide });
+    await branchUi.init();
+    if (branchUi.current) $('btnHost').hidden = true;          // 호스팅은 메인 보드에서만(docs/SHARE.md)
+    if (historyUi) historyUi.branchFrom = (c) => branchUi.create({ fromCommit: c });
+  }
 
-  Object.assign(globalThis, { __roadmap: { store, view, board, adapter, launcher, tabs, openProject, graphView, itemPanel, session, get sessionUi() { return sessionUi; }, get historyUi() { return historyUi; } } });
+  Object.assign(globalThis, { __roadmap: { store, view, board, adapter, launcher, tabs, openProject, graphView, itemPanel, session, get sessionUi() { return sessionUi; }, get historyUi() { return historyUi; }, get branchUi() { return branchUi; } } });
 }
 
 /** 프로젝트를 열기 전의 빈 문서 */

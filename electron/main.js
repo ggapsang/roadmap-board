@@ -13,6 +13,7 @@ import { openDatabase } from './db/index.js';
 import { BoardRepository } from './db/repository.js';
 import { HostingManager } from './hosting/index.js';
 import { History } from './history/index.js';
+import { BranchManager } from './history/branches.js';
 // 스모크 — 기본 점검 + 고친 코드에 닿는 단계만(electron/smoke/). 렌더러와 같은 시드를 쓴다.
 import { runSmoke } from './smoke/index.js';
 
@@ -97,6 +98,9 @@ let win = null;
 let hosting = null;
 /** 커밋(변경 기록) — docs/BRANCH.md. 저장은 실시간, 커밋은 지점에서만 */
 let history = null;
+/** 브랜치(docs/BRANCH.md §6) — 창마다 메인 또는 브랜치 하나(winState st.store). MAIN은 메인 DB의 {db, repo, history} */
+let branches = null;
+let MAIN = null;
 /** 호스팅 id → 그 호스팅을 고치는 호스트 창(호스팅 창은 같은 렌더러를 ?hosting=id로 띄운다 — 탭·런처 없이 사본 하나만) */
 const hostWindows = new Map();
 
@@ -195,8 +199,9 @@ const stateOf = (e) => winState.get(e?.sender?.id) ?? null;
 
 /** 다른 창들에 알린다(보낸 창 빼고) — 저장·합치기로 그 창의 보드 화면이 달라졌을 때 */
 function broadcast(e, channel, payload) {
+  const store = stateOf(e)?.store ?? null;          // 같은 저장소(메인·같은 브랜치)의 창에만
   for (const [id, st] of winState) {
-    if (id === e?.sender?.id || st.win.isDestroyed()) continue;
+    if (id === e?.sender?.id || st.win.isDestroyed() || (st.store ?? null) !== store) continue;
     st.win.webContents.send(channel, payload);
   }
 }
@@ -236,7 +241,7 @@ function createWindow(open = null) {
   });
 
   const wcId = w.webContents.id;
-  const st = { win: w, boards: new Set(open?.board != null ? [open.board] : []), active: null, flushed: false };
+  const st = { win: w, boards: new Set(open?.board != null ? [open.board] : []), active: null, flushed: false, store: open?.store ?? null };
   winState.set(wcId, st);
   const first = !win;
   if (!win) win = w;                       // 첫 창 — 스모크·재현·메뉴의 기본 창
@@ -676,20 +681,26 @@ function registerIpc() {
   registerHostingIpc();
   // DB 요청은 보낸 창의 보드로 — 창마다 저장 대상 보드가 다르다(repo.boardId를 요청마다 맞춘다. better-sqlite3는 동기라
   // 요청 사이에 끼어들 틈이 없다).
+  // 브랜치 창이면 그 요청 동안만 db·repo·history를 브랜치 것으로 바꿔 끼운다(처리는 모두 동기라 끼어들 틈이 없다) — 끝나면 메인으로.
   const guard = (fn) => (e, ...args) => {
     try {
       const st = stateOf(e);
+      if (st?.store) { const c = branches.ctx(st.store); db = c.db; repo = c.repo; history = c.history; }
       if (st) repo.open(st.active);
       return { ok: true, data: fn(e, ...args) };
     } catch (err) {
       console.error('[ipc]', err);
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    } finally {
+      ({ db, repo, history } = MAIN);
     }
   };
 
   ipcMain.handle('db:load', guard(() => repo.load()));
   // 저장은 바뀐 것만 적용한다(docs/SAVE.md). 영향받은 다른 보드·순환이라 넣지 않은 간선을 돌려준다.
   ipcMain.handle('db:save', guard((e, doc, label) => {
+    const st = stateOf(e);
+    if (st?.store && !branches.writable(st.store, st.active)) throw new Error('이 브랜치의 범위 밖 보드라 고칠 수 없습니다(읽기 전용)');
     const res = repo.save(doc, label ?? '');
     // 이 저장으로 화면이 달라진 보드가 다른 창에 열려 있으면 그 창이 다시 읽게 한다
     if (res?.affected?.length) broadcast(e, 'boards:stale', res.affected);
@@ -717,8 +728,9 @@ function registerIpc() {
   // 보드를 열려는 창이 묻는다 — 다른 창에 이미 열려 있으면 그 창을 앞으로 가져와 그 탭을 보이고 거절한다
   ipcMain.handle('board:claim', (e, id) => {
     const me = e.sender.id;
+    const store = stateOf(e)?.store ?? null;
     for (const [wid, st] of winState) {
-      if (wid === me || !st.boards.has(id) || st.win.isDestroyed()) continue;
+      if (wid === me || !st.boards.has(id) || st.win.isDestroyed() || (st.store ?? null) !== store) continue;
       bringBack(st.win);
       st.win.webContents.send('tab:activate', id);
       return { ok: false, elsewhere: true };
@@ -735,7 +747,8 @@ function registerIpc() {
   // 탭을 탭 줄 밖으로 끌어 놓았다 — 다른 창 위면 그 창의 탭으로, 빈 곳이면 새 창으로(탭이 하나뿐이면 창을 그리로 옮긴다)
   ipcMain.handle('tab:detach', (e, { tab, x, y, last }) => {
     const src = stateOf(e);
-    const target = windowAt(x, y, e.sender.id);
+    let target = windowAt(x, y, e.sender.id);
+    if (target && (winState.get(target.webContents.id)?.store ?? null) !== (src?.store ?? null)) target = null;   // 다른 저장소 창엔 못 옮긴다
     const move = (st) => { if (tab.boardId != null) { src?.boards.delete(tab.boardId); st?.boards.add(tab.boardId); } };
     if (target) {
       move(winState.get(target.webContents.id));
@@ -750,7 +763,7 @@ function registerIpc() {
     }
     const opened = createWindow({
       board: tab.boardId ?? undefined, graph: tab.kind === 'graph' ? { scope: tab.scope ?? null, name: tab.name ?? '' } : null,
-      x: x - 120, y: y - 16,
+      x: x - 120, y: y - 16, store: src?.store ?? null,
     });
     move(winState.get(opened.webContents.id));
     return { to: 'new' };
@@ -800,13 +813,73 @@ function registerIpc() {
   ipcMain.handle('history:restorePlan', guard((_e, id) => history.restorePlan(id)));
   ipcMain.handle('history:restore', wide((_e, id) => {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-    const dest = `${resolveDbPath()}.restore${id}-${stamp}.bak`;
+    const dest = `${db.name}.restore${id}-${stamp}.bak`;   // 브랜치 창이면 그 브랜치 파일
     db.exec(`VACUUM INTO '${dest.replace(/'/g, "''")}'`);   // 데이터 전체를 되쓰기 전에 백업(LESSONS 8)
     return { ...history.restore(id), backup: dest };
   }));
 
+  // ── 브랜치 — docs/BRANCH.md §6·§7. 합치기·가져오기는 사용자만(이 IPC는 앱 화면에서만 부른다). 메인 DB를 직접 쓴다(guard 바꿔 끼우기 없음)
+  const plain = (fn) => (e, ...args) => {
+    try { return { ok: true, data: fn(e, ...args) }; } catch (err) {
+      console.error('[branch]', err);
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  };
+  /** 그 저장소(메인 null·브랜치 id)를 연 창들에 다시 읽기를 알린다(보낸 창 빼고) */
+  const notifyStore = (store, e) => {
+    for (const [wid, st] of winState) if (wid !== e?.sender?.id && !st.win.isDestroyed() && (st.store ?? null) === store) st.win.webContents.send('boards:stale', null);
+  };
+  const backupMain = (tag) => {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const dest = `${MAIN.db.name}.${tag}-${stamp}.bak`;
+    MAIN.db.exec(`VACUUM INTO '${dest.replace(/'/g, "''")}'`);
+    return dest;
+  };
+  ipcMain.handle('branch:list', plain((e) => ({ store: stateOf(e)?.store ?? null, branches: branches.list() })));
+  ipcMain.handle('branch:current', plain((e) => { const id = stateOf(e)?.store ?? null; return id ? branches.get(id) : null; }));
+  ipcMain.handle('branch:create', plain((_e, o) => branches.create({ name: o?.name, scope: o?.scope ?? null, fromCommitId: o?.fromCommitId ?? null })));
+  // 이 창을 브랜치(또는 메인 null)로 — 창을 다시 불러 그 저장소로 연다(탭 캐시는 메인 문서라 버린다)
+  ipcMain.handle('branch:enter', plain((e, id, boardId) => {
+    const st = stateOf(e);
+    if (!st) return false;
+    if (id != null) {
+      const b = branches.get(id);
+      if (!b || b.status === 'closed') throw new Error('열 수 없는 브랜치입니다');
+      branches.ctx(id);
+    }
+    st.store = id ?? null; st.boards = new Set(); st.active = null;
+    const q = new URLSearchParams();
+    if (boardId != null) q.set('board', String(boardId));
+    setTimeout(() => { if (!st.win.isDestroyed()) st.win.loadURL('app://board/index.html' + (q.size ? `?${q}` : '')); }, 30);
+    return true;
+  }));
+  ipcMain.handle('branch:status', plain((_e, id) => branches.status(id)));
+  ipcMain.handle('branch:mergePlan', plain((_e, id, boards) => branches.mergePlan(id, { boards })));
+  ipcMain.handle('branch:merge', plain((e, id, opts) => {
+    const backup = backupMain(`merge${id}`);
+    const r = branches.merge(id, opts ?? {});
+    notifyStore(null, e); notifyStore(id, e);
+    return { ...r, commit: r.commit?.id ?? null, backup };
+  }));
+  ipcMain.handle('branch:pullPlan', plain((_e, id) => branches.pullPlan(id)));
+  ipcMain.handle('branch:pull', plain((e, id, opts) => {
+    const r = branches.pull(id, opts ?? {});
+    notifyStore(id, e);
+    return { ...r, commit: r.commit?.id ?? null };
+  }));
+  ipcMain.handle('branch:rename', plain((_e, id, name) => branches.rename(id, name)));
+  // 닫기 — 그 브랜치를 연 창은 메인으로 돌아간다. 파일·기록은 남는다
+  ipcMain.handle('branch:close', plain((_e, id) => {
+    for (const st of winState.values()) {
+      if (st.store !== id || st.win.isDestroyed()) continue;
+      st.store = null; st.boards = new Set(); st.active = null;
+      st.win.loadURL('app://board/index.html');
+    }
+    return branches.close(id);
+  }));
+
   ipcMain.handle('db:info', guard(() => ({
-    file: resolveDbPath(),
+    file: db.name,
     schema: db.pragma('user_version', { simple: true }),
     projects: repo.listProjects().length,
   })));
@@ -942,6 +1015,11 @@ app.whenReady().then(() => {
   repo = new BoardRepository(db);   // 프로젝트는 런처에서 연다
   history = new History(db);
   history.ensureInit();
+  MAIN = { db, repo, history };
+  branches = new BranchManager({
+    mainDb: db, mainHistory: history, dir: path.join(path.dirname(file), `${path.basename(file).replace(/\.db$/i, '')}-branches`),
+    openDb: openDatabase, makeRepo: (d) => new BoardRepository(d),
+  });
   hosting = new HostingManager({
     db, root: ROOT, localOnly: SMOKE || REPRO,   // 검사 중엔 127.0.0.1에만(방화벽 창을 띄우지 않게)
     toHost: (id, msg) => { const w = hostWindows.get(id); if (w && !w.isDestroyed()) w.webContents.send('hosting:event', id, msg); },

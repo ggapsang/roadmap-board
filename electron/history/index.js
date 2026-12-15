@@ -10,7 +10,7 @@
  */
 import {
   readSnapshot, diffSnapshots, applyToSnapshot, cloneSnapshot, pack, unpack, cellOf, sameValue, writeCells,
-  emptySnapshot, keyParts,
+  emptySnapshot, boardsOfChanges, keyParts,
 } from './snapshot.js';
 
 const CHECKPOINT_EVERY = 50;
@@ -26,11 +26,11 @@ export class History {
   // ── 머리 ─────────────────────────────────────────────────────────
 
   /** 처음이면 지금 데이터를 첫 커밋('시작')으로 잡는다 — 그 앞은 기록이 없다 */
-  ensureInit() {
+  ensureInit(message = '기록 시작') {
     if (this.#head()) return;
     const snap = readSnapshot(this.db);
     this.db.transaction(() => {
-      const id = this.db.prepare(`INSERT INTO "commit" (kind, author_kind, message) VALUES ('init', 'system', '기록 시작')`).run().lastInsertRowid;
+      const id = this.db.prepare(`INSERT INTO "commit" (kind, author_kind, message) VALUES ('init', 'system', ?)`).run(message).lastInsertRowid;
       const data = pack(snap);
       this.db.prepare('INSERT INTO checkpoint (commit_id, data) VALUES (?, ?)').run(id, data);
       this.db.prepare('INSERT OR REPLACE INTO history_head (id, commit_id, data) VALUES (1, ?, ?)').run(id, data);
@@ -242,44 +242,9 @@ export class History {
 
   /** 바뀐 칸을 보는 보드들 — 포함을 거슬러 보드 루트까지(전·후 두 스냅샷의 포함을 합쳐서) */
   #boardsOf(changes, ...snaps) {
-    const parents = new Map();
-    const rootBoard = new Map();
-    for (const s of snaps) {
-      for (const k of Object.keys(s.rows.containment)) {
-        const { parent_id: p, child_id: c } = keyParts('containment', k);
-        if (!parents.has(c)) parents.set(c, new Set());
-        parents.get(c).add(p);
-      }
-      for (const [k, b] of Object.entries(s.rows.board)) if (b.root_event_id) rootBoard.set(b.root_event_id, Number(k));
-    }
-    const memo = new Map();
-    const reach = (id) => {
-      if (memo.has(id)) return memo.get(id);
-      const out = new Set();
-      memo.set(id, out);
-      const stack = [id], seen = new Set();
-      while (stack.length) {
-        const x = stack.pop();
-        if (seen.has(x)) continue;
-        seen.add(x);
-        if (rootBoard.has(x)) out.add(rootBoard.get(x));
-        for (const p of parents.get(x) ?? []) stack.push(p);
-      }
-      return out;
-    };
+    const of = boardsOfChanges(...snaps);
     const boards = new Set();
-    for (const ch of changes) {
-      let ids = [];
-      if (ch.tbl === 'board' || ch.tbl === 'band' || ch.tbl === 'org') { boards.add(Number(ch.key)); continue; }
-      if (ch.tbl === 'event') ids = [ch.key];
-      else if (ch.tbl === 'containment' || ch.tbl === 'disp') ids = [keyParts(ch.tbl, ch.key).parent_id];
-      else if (ch.tbl === 'rel') {
-        const r = ch.after ?? ch.before ?? {};
-        const cur = snaps.map((s) => s.rows.rel[ch.key]).find(Boolean) ?? {};
-        ids = [r.from_id ?? cur.from_id, r.to_id ?? cur.to_id].filter(Boolean);
-      }
-      for (const id of ids) for (const b of reach(id)) boards.add(b);
-    }
+    for (const ch of changes) for (const b of of(ch)) boards.add(b);
     return [...boards].sort((a, b) => a - b);
   }
 

@@ -34,6 +34,7 @@ export class BoardTabs {
    */
   constructor({ mount, launcher, graph, openProject, adoptCached, getDoc, boardName, win = null, beforeDetach = null }) {
     this.mount = mount;
+    this.lead = null;      // 탭 줄 맨 앞에 늘 두는 요소(메인·브랜치 전환, history.js) — 다시 그려도 남는다
     this.launcher = launcher;
     this.graph = graph;    // 그래프 뷰 — show()/hide({reset}) (보드와 무관)
     this.openProject = openProject;
@@ -261,6 +262,7 @@ export class BoardTabs {
     const sig = ids.join(',');
     if (sig !== this._reported) { this._reported = sig; this.win?.report?.(ids); }
     clear(this.mount);
+    if (this.lead) this.mount.append(this.lead);
     this.tabs.forEach((t, i) => {
       const tab = el('div', {
         className: 'tab' + (i === this.active ? ' active' : '') + (t.kind === 'graph' ? ' tab-graph' : ''),

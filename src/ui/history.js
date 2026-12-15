@@ -225,6 +225,12 @@ export class HistoryUI {
     const acts = el('div.hc-actions');
     if (c.changes) acts.append(el('button.btn.outline', { type: 'button', text: '이 기록 되돌리기', on: { click: () => this.#revert(c) } }));
     acts.append(el('button.btn.outline', { type: 'button', text: '이 시점으로', on: { click: () => this.#restore(c) } }));
+    if (this.branchFrom && !document.body.classList.contains('in-branch')) {
+      acts.append(el('button.btn.outline', {
+        type: 'button', text: '여기서 브랜치 만들기',
+        on: { click: () => this.branchFrom({ id: c.id, label: `${whenText(c.createdAt)} ‘${c.message || KIND[c.kind]}’ 때` }) },
+      }));
+    }
     body.append(acts);
   }
 
