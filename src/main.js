@@ -33,6 +33,7 @@ import { GraphView } from './ui/graph.js';
 import { openHelp } from './ui/help.js';
 import { SessionUi, joinAsGuest } from './ui/session.js';
 import { renderHostingList, startHosting, harvest } from './ui/hosting.js';
+import { HistoryUI } from './ui/history.js';
 
 /** 글을 쓰는 입력 칸 — 여기서는 Ctrl+Z/Y가 그 칸의 글자 되돌리기다. 날짜·체크박스·숫자 등은 보드 되돌리기로 넘긴다 */
 const TEXT_INPUTS = new Set(['text', 'search', 'email', 'url', 'tel', 'password']);
@@ -588,7 +589,22 @@ async function boot() {
     if (launcher.visible) launcher.renderHosting();
   }
 
-  Object.assign(globalThis, { __roadmap: { store, view, board, adapter, launcher, tabs, openProject, graphView, itemPanel, session, get sessionUi() { return sessionUi; } } });
+  // ── 변경 기록(커밋) — docs/BRANCH.md. 저장은 실시간, 기록은 지점에서만 ──
+  const historyApi = !session ? window.roadmapDB?.history ?? null : null;
+  let historyUi = null;
+  if (historyApi) {
+    historyUi = new HistoryUI({
+      api: historyApi, panels, getBoardId: () => adapter.projectId,
+      // 기록·되돌리기 전에 쓰던 것을 저장 — 안 남긴 편집이 '내 작업'에 들어가게
+      before: async () => { document.activeElement?.blur?.(); itemPanel.flushNote(); board.memos.finishEdit(); await store.flush(); },
+      // 되돌리기·이 시점으로는 DB 전체를 바꾼다 — 탭 캐시를 낡음으로, 보고 있는 보드는 바로 다시 읽기
+      afterWide: async () => { tabs.markAllStale(); if (adapter.projectId != null) await tabs.reloadActive(); },
+    });
+    adapter.onSaved = () => historyUi.scheduleCount();
+    historyUi.refreshCount();
+  }
+
+  Object.assign(globalThis, { __roadmap: { store, view, board, adapter, launcher, tabs, openProject, graphView, itemPanel, session, get sessionUi() { return sessionUi; }, get historyUi() { return historyUi; } } });
 }
 
 /** 프로젝트를 열기 전의 빈 문서 */

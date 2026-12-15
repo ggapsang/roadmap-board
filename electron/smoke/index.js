@@ -41,6 +41,7 @@ export const AREAS = {
   db: ['electron/db/', 'src/core/storage.js'],
   memo: ['src/ui/board/memos.js'],
   notetip: ['src/ui/board/notetip.js'],
+  history: ['electron/history/', 'src/ui/history.js', 'src/styles/history.css'],
   hosting: ['electron/hosting/', 'src/core/ops.js', 'src/core/merge3.js', 'src/ui/session.js', 'src/ui/hosting.js', 'src/styles/session.css'],
 };
 

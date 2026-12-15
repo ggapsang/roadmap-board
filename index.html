@@ -56,6 +56,19 @@
     <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="9" cy="18" r="2.5"/><path d="M8.2 7.2 15.7 8M7 8.3l1.3 7.4M16.6 10.1l-5.9 6.2"/></svg>그래프</button>
   <button class="btn" id="btnHost" type="button" hidden title="호스팅 — 이 보드를 떼어 낸 사본을 사내망에 열어 함께 보고 고칩니다(원래 보드와 따로 운영, 나중에 거둡니다)">
     <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/></svg>호스팅</button>
+  <div class="menu" id="recWrap" hidden>
+    <button class="btn" id="btnRecord" type="button" aria-haspopup="true" aria-expanded="false" title="변경 기록 — 마지막 기록 뒤 바뀐 것을 한 줄 메시지와 함께 남기고, 변경 이력을 봅니다">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg>변경 기록<span class="rec-count" id="recCount" hidden></span></button>
+    <div class="menu-pop rec-pop" id="recPop" hidden>
+      <div class="rec-head"><b>변경 기록</b><span class="muted" id="recSince"></span></div>
+      <div class="rec-list" id="recList"></div>
+      <input id="recMsg" type="text" maxlength="200" placeholder="무엇을 바꿨나요? (한 줄)" aria-label="기록 메시지">
+      <div class="rec-actions">
+        <button class="btn outline" id="recOpenHistory" type="button">변경 이력</button>
+        <button class="btn cta" id="recSave" type="button">변경 기록 저장</button>
+      </div>
+    </div>
+  </div>
   <button class="btn icon" id="btnSelect" type="button" aria-pressed="false"
           title="텍스트 선택 모드 (Ctrl+I) — 켜면 카드 글자를 긁어 복사할 수 있고 드래그 이동은 멈춥니다"
           aria-label="텍스트 선택 모드">
@@ -314,6 +327,23 @@
 </aside>
 
 <!-- ── 데이터 · 기간 ─────────────────────────────────────── -->
+<aside class="panel" id="pHistory" aria-label="변경 이력">
+  <header>
+    <h2>변경 이력</h2><div class="grow"></div>
+    <button class="btn icon" data-close type="button" aria-label="닫기">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  </header>
+  <div class="hist-filter">
+    <div class="seg" id="hWho" role="group" aria-label="누가">
+      <button type="button" data-who="" aria-pressed="true">전체</button>
+      <button type="button" data-who="claude" aria-pressed="false">Claude</button>
+      <button type="button" data-who="user" aria-pressed="false">나</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="hThisBoard"> 이 보드만</label>
+  </div>
+  <div class="body2 hist-body" id="hList"></div>
+</aside>
+
 <aside class="panel" id="pData" aria-label="데이터 관리">
   <header>
     <h2>데이터 · 기간</h2><div class="grow"></div>

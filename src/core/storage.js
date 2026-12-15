@@ -117,6 +117,7 @@ export class ElectronAdapter extends StorageAdapter {
     // 저장은 바뀐 것만 쓴다 — 이 저장으로 화면이 달라진 다른 보드를 알려 준다(탭 캐시를 낡음으로).
     if (res?.affected?.length) this.onStale?.(res.affected);
     if (res?.rejected?.length) this.onRejected?.(res.rejected);
+    this.onSaved?.();
   }
 
   // ── SQLite에서만 되는 것들 ──────────────────────────────

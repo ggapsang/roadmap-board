@@ -49,6 +49,19 @@ contextBridge.exposeInMainWorld('roadmapDB', {
     ipcRenderer.send('app:flushed');
   }),
   eventAncestors: (id) => call('event:ancestors', id),
+  // 커밋(변경 기록) — docs/BRANCH.md
+  history: {
+    pending: () => call('history:pending'),
+    commit: (message) => call('history:commit', message),
+    list: (filter) => call('history:list', filter),
+    detail: (id) => call('history:detail', id),
+    lineage: (tbl, key, col) => call('history:lineage', tbl, key, col),
+    survival: (id) => call('history:survival', id),
+    revertPlan: (id) => call('history:revertPlan', id),
+    revert: (id, force) => call('history:revert', id, force),
+    restorePlan: (id) => call('history:restorePlan', id),
+    restore: (id) => call('history:restore', id),
+  },
   // 휴지통 — 부모를 모두 잃은 이벤트. 영구 삭제·비우기
   listTrash: () => call('trash:list'),
   purgeTrash: (ids) => call('trash:purge', ids),

@@ -12,6 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { openDatabase } from './db/index.js';
 import { BoardRepository } from './db/repository.js';
 import { HostingManager } from './hosting/index.js';
+import { History } from './history/index.js';
 // 스모크 — 기본 점검 + 고친 코드에 닿는 단계만(electron/smoke/). 렌더러와 같은 시드를 쓴다.
 import { runSmoke } from './smoke/index.js';
 
@@ -94,6 +95,8 @@ let repo = null;
 let win = null;
 /** 보드 호스팅(docs/SHARE.md) — 사본·이력·웹 서버 */
 let hosting = null;
+/** 커밋(변경 기록) — docs/BRANCH.md. 저장은 실시간, 커밋은 지점에서만 */
+let history = null;
 /** 호스팅 id → 그 호스팅을 고치는 호스트 창(호스팅 창은 같은 렌더러를 ?hosting=id로 띄운다 — 탭·런처 없이 사본 하나만) */
 const hostWindows = new Map();
 
@@ -642,20 +645,28 @@ function registerHostingIpc() {
   ipcMain.handle('hosting:material', safe((_e, id) => hosting.material(id)));
   // 거두기 전 DB 백업(LESSONS 8)
   ipcMain.handle('hosting:backup', safe((_e, id) => {
+    history.autoCommit();             // 거두기 직전 — 안 남긴 내 편집을 먼저(docs/BRANCH.md §4)
     const file = resolveDbPath();
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const dest = `${file}.harvest${id}-${stamp}.bak`;
     db.exec(`VACUUM INTO '${dest.replace(/'/g, "''")}'`);
     return dest;
   }));
-  ipcMain.handle('hosting:finish', withChange((_e, id, result) => { hosting.finish(id, result); closeWindow(hostWindows.get(id)); return true; }));
+  ipcMain.handle('hosting:finish', withChange((_e, id, result) => {
+    hosting.finish(id, result);
+    if (result?.mode !== 'discard') history.commit({ kind: 'op', message: `호스팅 거두기${result?.mode === 'independent' ? ' (새 보드로)' : ''}` });
+    closeWindow(hostWindows.get(id));
+    return true;
+  }));
   // 독립된 보드로 거두기 — 새 id 전부로 새 보드(원래 보드와 남)
   ipcMain.handle('hosting:independent', withChange((e, id, name) => {
+    history.autoCommit();
     const doc = hosting.independentDoc(id, name);
     const st = stateOf(e);
     const boardId = repo.createProject(doc, doc.meta.name);
     if (st) repo.open(st.active);
     hosting.finish(id, { mode: 'independent', boardId });
+    history.commit({ kind: 'op', message: `호스팅 거두기 (새 보드: ${doc.meta.name})` });
     closeWindow(hostWindows.get(id));
     return boardId;
   }));
@@ -749,8 +760,15 @@ function registerIpc() {
   ipcMain.handle('event:places', guard((_e, id) => repo.eventPlaces(id)));
   // DB 전체를 바꾸는 작업(항등 해제·합치기·삭제·이름·휴지통) — 다른 창들은 열린 보드를 다시 읽는다
   const wide = (fn) => guard((e, ...args) => { const r = fn(e, ...args); broadcast(e, 'boards:stale', null); return r; });
-  ipcMain.handle('event:split', wide((_e, boardId, id) => repo.splitEvent(boardId, id)));
-  ipcMain.handle('event:unsplit', wide((_e, snap) => repo.unsplitEvent(snap)));
+  // DB 전체 작업 — 앞: 안 남긴 내 편집 / 뒤: 작업 이름으로 커밋(docs/BRANCH.md §4)
+  const op = (name, fn) => wide((e, ...args) => {
+    history.autoCommit();
+    const r = fn(e, ...args);
+    history.commit({ kind: 'op', message: typeof name === 'function' ? name(...args) : name });
+    return r;
+  });
+  ipcMain.handle('event:split', op('항등 해제', (_e, boardId, id) => repo.splitEvent(boardId, id)));
+  ipcMain.handle('event:unsplit', op('항등 해제 되돌리기', (_e, snap) => repo.unsplitEvent(snap)));
   // 이벤트 몇 개의 본질 · 조상(조합 대상에서 빼야 순환이 안 생긴다)
   ipcMain.handle('event:get', guard((_e, ids) => repo.eventsById(ids)));
   // 그래프 뷰 — 이벤트·포함·관계 전체(읽기 전용)
@@ -758,18 +776,35 @@ function registerIpc() {
   ipcMain.handle('event:ancestors', guard((_e, id) => repo.ancestorsOf(id)));
   // 휴지통 — 부모를 모두 잃은 이벤트 (docs/SAVE.md §7)
   ipcMain.handle('trash:list', guard(() => repo.listTrash()));
-  ipcMain.handle('trash:purge', wide((_e, ids) => repo.purgeTrash(ids ?? [])));
-  ipcMain.handle('trash:empty', wide(() => repo.emptyTrash()));
+  ipcMain.handle('trash:purge', op((_e, ids) => `영구 삭제 (${(ids ?? []).length}개)`, (_e, ids) => repo.purgeTrash(ids ?? [])));
+  ipcMain.handle('trash:empty', op('휴지통 비우기', () => repo.emptyTrash()));
   // 동일 매핑 = 두 이벤트를 하나로 합치기(§7.2). 되돌리기 스냅샷을 돌려준다.
-  ipcMain.handle('event:merge', wide((_e, keepId, dropId) => repo.mergeEvents(keepId, dropId)));
-  ipcMain.handle('event:unmerge', wide((_e, snapshot) => repo.unmergeEvents(snapshot)));
+  ipcMain.handle('event:merge', op('항등설정 — 두 일정을 하나로', (_e, keepId, dropId) => repo.mergeEvents(keepId, dropId)));
+  ipcMain.handle('event:unmerge', op('항등설정 되돌리기', (_e, snapshot) => repo.unmergeEvents(snapshot)));
   ipcMain.handle('project:create', guard((_e, doc, name) => repo.createProject(doc, name)));
   ipcMain.handle('project:rename', wide((_e, id, name) => { repo.renameProject(id, name); return true; }));
   ipcMain.handle('project:duplicate', guard((_e, id, name) => repo.duplicateProject(id, name)));
-  ipcMain.handle('project:delete', wide((_e, id) => { repo.deleteProject(id); return true; }));
+  ipcMain.handle('project:delete', op('보드 삭제', (_e, id) => { repo.deleteProject(id); return true; }));
   ipcMain.handle('project:deletePreview', guard((_e, id) => repo.deletePreview(id)));
   ipcMain.handle('db:revisions', guard((_e, limit) => repo.listRevisions(limit ?? 50)));
   ipcMain.handle('db:revision', guard((_e, id) => repo.getRevision(id)));
+  // ── 커밋(변경 기록) — docs/BRANCH.md. 되돌리기·이 시점으로는 DB 전체를 바꾸므로 다른 창도 다시 읽는다
+  ipcMain.handle('history:pending', guard(() => history.pendingSummary()));
+  ipcMain.handle('history:commit', guard((_e, message) => history.commit({ kind: 'manual', message: String(message ?? '').trim() })));
+  ipcMain.handle('history:list', guard((_e, filter) => history.list(filter ?? {})));
+  ipcMain.handle('history:detail', guard((_e, id) => history.detail(id)));
+  ipcMain.handle('history:lineage', guard((_e, tbl, key, col) => history.lineage(tbl, key, col)));
+  ipcMain.handle('history:survival', guard((_e, id) => history.survival(id)));
+  ipcMain.handle('history:revertPlan', guard((_e, id) => history.revertPlan(id)));
+  ipcMain.handle('history:revert', wide((_e, id, force) => history.revert(id, force ?? [])));
+  ipcMain.handle('history:restorePlan', guard((_e, id) => history.restorePlan(id)));
+  ipcMain.handle('history:restore', wide((_e, id) => {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const dest = `${resolveDbPath()}.restore${id}-${stamp}.bak`;
+    db.exec(`VACUUM INTO '${dest.replace(/'/g, "''")}'`);   // 데이터 전체를 되쓰기 전에 백업(LESSONS 8)
+    return { ...history.restore(id), backup: dest };
+  }));
+
   ipcMain.handle('db:info', guard(() => ({
     file: resolveDbPath(),
     schema: db.pragma('user_version', { simple: true }),
@@ -905,6 +940,8 @@ app.whenReady().then(() => {
   console.log('[db] 파일:', file);
   db = openDatabase(file);
   repo = new BoardRepository(db);   // 프로젝트는 런처에서 연다
+  history = new History(db);
+  history.ensureInit();
   hosting = new HostingManager({
     db, root: ROOT, localOnly: SMOKE || REPRO,   // 검사 중엔 127.0.0.1에만(방화벽 창을 띄우지 않게)
     toHost: (id, msg) => { const w = hostWindows.get(id); if (w && !w.isDestroyed()) w.webContents.send('hosting:event', id, msg); },
