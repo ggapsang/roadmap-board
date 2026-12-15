@@ -1,38 +1,10 @@
 // 스모크 단계 'mcp' — Claude 연결(docs/BRANCH.md §11). 앱 안 서버에 파이프로 붙어(다리와 같은 길) 초기화·도구 목록·보드 읽기를 하고,
 // 브랜치를 만들어 apply_changes로 제목을 고친다(메인은 그대로, 브랜치에 Claude 커밋). 도구 막대 MCP 팝오버: 모드 바꾸기(읽기만이면 쓰기 거절)·
 // 공개 범위(숨긴 보드는 목록에서 빠짐)·연결 설정 복사 문구. 고친 설정은 단계 안에서 원복한다(모드 설정 파일은 스모크 전용 임시 파일).
-import net from 'node:net';
 import { pipePath } from '../../mcp/server.js';
+import { mcpClient as client } from '../mcp-client.js';
 
 const js = (t, code) => t.webContents.executeJavaScript(`(async () => { ${code} })()`);
-
-function client(pipe) {
-  return new Promise((resolve, reject) => {
-    const sock = net.connect(pipe);
-    let buf = '', id = 0;
-    const waiters = new Map();
-    sock.setEncoding('utf8');
-    sock.on('data', (d) => {
-      buf += d;
-      let i;
-      while ((i = buf.indexOf('\n')) >= 0) {
-        const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
-        waiters.get(m.id)?.(m); waiters.delete(m.id);
-      }
-    });
-    sock.once('error', reject);
-    sock.once('connect', () => {
-      const rpc = (method, params) => new Promise((res) => { const n = ++id; waiters.set(n, res); sock.write(JSON.stringify({ jsonrpc: '2.0', id: n, method, params }) + '\n'); });
-      const call = async (name, args) => {
-        const r = await rpc('tools/call', { name, arguments: args });
-        const t = r.result?.content?.[0]?.text ?? '';
-        let v = t; try { v = JSON.parse(t); } catch { /* 글 */ }
-        return { err: !!r.result?.isError, v };
-      };
-      resolve({ rpc, call, close: () => sock.end() });
-    });
-  });
-}
 
 export default {
   name: 'mcp',

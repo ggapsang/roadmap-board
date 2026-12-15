@@ -814,6 +814,7 @@ function registerIpc() {
   ipcMain.handle('history:detail', guard((_e, id) => history.detail(id)));
   ipcMain.handle('history:lineage', guard((_e, tbl, key, col) => history.lineage(tbl, key, col)));
   ipcMain.handle('history:survival', guard((_e, id) => history.survival(id)));
+  ipcMain.handle('history:merged', guard((_e, id) => history.mergedCommits(id)));
   ipcMain.handle('history:revertPlan', guard((_e, id) => history.revertPlan(id)));
   ipcMain.handle('history:revert', wide((_e, id, force) => history.revert(id, force ?? [])));
   ipcMain.handle('history:restorePlan', guard((_e, id) => history.restorePlan(id)));

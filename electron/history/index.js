@@ -119,7 +119,9 @@ export class History {
 
   /** 줄기의 커밋들(새것 먼저). filter: {boardId, authorKind, before(id), limit} */
   list(f = {}) {
-    const where = ['c.branch_id IS NULL'];
+    // 브랜치에서 합칠 때 옮겨 적은 기록(branch_id 있음)은 목록에 따로 안 낸다 — 합치기 기록 안에 보인다. 다만 Claude 거르개에서는 낸다
+    // (Claude 작업 추적: 합친 뒤에도 Claude 커밋 하나만 되돌린다, docs/BRANCH.md §9)
+    const where = [f.authorKind === 'claude' ? '(c.branch_id IS NULL OR c.author_kind = \'claude\')' : 'c.branch_id IS NULL'];
     const args = {};
     if (f.authorKind) { where.push('c.author_kind = @ak'); args.ak = f.authorKind; }
     if (f.before) { where.push('c.id < @before'); args.before = f.before; }
@@ -150,6 +152,16 @@ export class History {
     const ids = this.db.prepare('SELECT id FROM "commit" WHERE branch_id IS NULL AND id > ? AND id <= ? ORDER BY id').all(cp.commit_id, id);
     for (const { id: cid } of ids) applyToSnapshot(snap, this.changesOf(cid), 'after');
     return snap;
+  }
+
+  /** 합치기 기록이 브랜치에서 가져온 기록들(합칠 때 옮겨 적은 것), 오래된 것부터 */
+  mergedCommits(id) {
+    const m = this.get(id);
+    const bid = m?.detail?.branchId;
+    if (m?.kind !== 'merge' || bid == null || !m.mergeParentId) return [];
+    const prev = this.db.prepare(`SELECT merge_parent_id m FROM "commit" WHERE kind = 'merge' AND branch_id IS NULL AND id < ? AND merge_parent_id IS NOT NULL
+      AND json_extract(detail_json, '$.branchId') = ? ORDER BY id DESC LIMIT 1`).get(id, bid)?.m ?? 0;
+    return this.db.prepare('SELECT * FROM "commit" WHERE branch_id = ? AND id > ? AND id <= ? ORDER BY id').all(bid, prev, m.mergeParentId).map(row);
   }
 
   /** 칸 하나의 계보 — 그 칸(또는 그 행)을 바꾼 커밋들, 오래된 것부터 */

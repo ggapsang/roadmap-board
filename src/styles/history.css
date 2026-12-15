@@ -101,3 +101,21 @@ body.in-branch .tabbar{background:var(--surface-group)}
 .mcp-copy .muted{margin-right:auto;color:var(--text-tertiary)}
 .menu-pop.mcp-pop .mcp-copy button{display:inline-flex;width:auto;height:var(--u7);padding:0 var(--u2-5);align-items:center}
 .menu-pop.mcp-pop .mcp-copy button{border:1px solid var(--border-default);border-radius:var(--r-control)}
+
+/* ── 5단계 — Claude 작업 추적·칸 계보 ── */
+.hc.from-branch .hc-msg::before{content:"⎇ ";color:var(--text-tertiary)}
+.hc-survive{display:flex;gap:var(--u3);font-size:12px;color:var(--text-secondary)}
+.hc-survive .over{color:var(--state-late)}
+.hc-survive .rev{color:var(--text-tertiary)}
+.hc-state{font-size:11px;color:var(--text-tertiary)}
+.hc-ch.st-overwritten .hc-state{color:var(--state-late)}
+.hc-ch.st-reverted .t,.hc-ch.st-reverted .v{color:var(--text-tertiary)}
+.hc-lin{margin-left:var(--u2);padding:0 var(--u1-5);height:18px;border:1px solid var(--border-default);border-radius:var(--u1);background:none;
+  font-size:11px;font-weight:400;color:var(--text-secondary);cursor:pointer}
+.hc-lin:hover{border-color:var(--border-strong)}
+.hc-lineage{display:flex;flex-direction:column;gap:var(--u1);margin-top:var(--u1);padding-left:var(--u2);border-left:2px solid var(--border-subtle)}
+.hl-row{display:flex;align-items:baseline;gap:var(--u2);font-size:11px}
+.hl-row .hc-who{flex:none}
+.hl-msg{color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:55%}
+.hl-v{margin-left:auto;color:var(--text-primary)}
+.hc-sub{display:flex;flex-direction:column;gap:var(--u1);padding-left:var(--u2);border-left:2px solid var(--border-subtle)}

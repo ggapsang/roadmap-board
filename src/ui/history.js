@@ -193,9 +193,10 @@ export class HistoryUI {
   }
 
   #commitNode(c) {
-    const node = el('div.hc');
+    const node = el('div.hc' + (c.branchId != null ? '.from-branch' : ''));
     const msg = c.message || KIND[c.kind] || c.kind;
-    const meta = [whenText(c.createdAt), c.changes ? `${c.changes}칸` : null, c.author && c.authorKind === 'claude' ? c.author : null].filter(Boolean).join(' · ');
+    const meta = [whenText(c.createdAt), c.changes ? `${c.changes}칸` : null, c.author && c.authorKind === 'claude' ? c.author : null,
+      c.branchId != null ? '브랜치에서 합침' : null].filter(Boolean).join(' · ');
     const row = el('button.hc-row', { type: 'button' }, [
       whoMark(c),
       el('div.hc-main', {}, [el('span.hc-msg', { text: msg, title: msg }), el('span.hc-meta', { text: meta })]),
@@ -218,20 +219,75 @@ export class HistoryUI {
     try { d = await this.api.detail(c.id); } catch (err) { body.append(el('div.hc-meta', { text: err.message })); return; }
     if (c.instruction) body.append(el('div.hc-quote', { text: `지시: “${c.instruction}”` }));
     if (c.reason) body.append(el('div.hc-quote', { text: `이유: ${c.reason}` }));
+    // Claude 기록 — 그 칸들이 지금 어떤가(살아 있음·그 뒤 덮어씀·되돌림)
+    let states = null;
+    if (c.authorKind === 'claude' && c.changes) {
+      try {
+        const sv = await this.api.survival(c.id);
+        states = new Map(sv.changes.map((x) => [x.seq, x]));
+        const n = (st) => sv.changes.filter((x) => x.state === st).length;
+        body.append(el('div.hc-survive', {}, [
+          el('span.alive', { text: `살아 있음 ${n('alive')}` }), el('span.over', { text: `덮어씀 ${n('overwritten')}` }), el('span.rev', { text: `되돌림 ${n('reverted')}` }),
+        ]));
+      } catch { /* 상태 없이 */ }
+    }
     const LIMIT = 30;
-    for (const ch of d.changes.slice(0, LIMIT)) body.append(changeNode(ch, d.names));
+    for (const ch of d.changes.slice(0, LIMIT)) body.append(this.#changeRow(ch, d.names, states?.get(ch.seq)));
     if (d.changes.length > LIMIT) body.append(el('div.hc-meta', { text: `… 그 밖에 ${d.changes.length - LIMIT}칸` }));
     if (c.kind === 'init') { body.append(el('div.hc-meta', { text: '이 앞은 기록이 없습니다. 이 시점의 데이터 전체가 기준입니다.' })); }
+    // 합치기 — 브랜치에서 가져온 기록들(Claude 기록이면 지시·이유와 함께, 하나씩 되돌릴 수 있다)
+    if (c.kind === 'merge') {
+      let sub = [];
+      try { sub = await this.api.merged(c.id); } catch { /* 없음 */ }
+      if (sub.length) {
+        const box = el('div.hc-sub', {}, [el('div.hc-meta', { text: `브랜치 ⎇ ${c.detail?.branchName ?? ''}에서 온 기록 ${sub.length}개` })]);
+        for (const x of sub.slice().reverse()) box.append(this.#commitNode(x));
+        body.append(box);
+      }
+    }
     const acts = el('div.hc-actions');
     if (c.changes) acts.append(el('button.btn.outline', { type: 'button', text: '이 기록 되돌리기', on: { click: () => this.#revert(c) } }));
-    acts.append(el('button.btn.outline', { type: 'button', text: '이 시점으로', on: { click: () => this.#restore(c) } }));
-    if (this.branchFrom && !document.body.classList.contains('in-branch')) {
+    if (c.branchId == null) acts.append(el('button.btn.outline', { type: 'button', text: '이 시점으로', on: { click: () => this.#restore(c) } }));
+    if (c.branchId == null && this.branchFrom && !document.body.classList.contains('in-branch')) {
       acts.append(el('button.btn.outline', {
         type: 'button', text: '여기서 브랜치 만들기',
         on: { click: () => this.branchFrom({ id: c.id, label: `${whenText(c.createdAt)} ‘${c.message || KIND[c.kind]}’ 때` }) },
       }));
     }
     body.append(acts);
+  }
+
+  /** 바뀐 칸 한 줄 — Claude 기록이면 지금 상태, 누르면 그 칸의 계보(처음부터 지금까지 누가 어떻게 바꿨나) */
+  #changeRow(ch, names, sv) {
+    const STATE = { alive: '살아 있음', overwritten: '그 뒤 덮어씀', reverted: '되돌림' };
+    const node = changeNode(ch, names, sv ? `.st-${sv.state}` : '');
+    if (sv) {
+      const by = sv.by ? ` — ${sv.by.author_kind === 'claude' ? 'Claude' : sv.by.author_kind === 'system' ? '시스템' : '나'} ‘${sv.by.message || KIND[sv.by.kind] || ''}’` : '';
+      node.append(el('span.hc-state', { text: STATE[sv.state] + (sv.state === 'overwritten' ? `${by} · 지금 ${fmtValue(ch.tbl, ch.col, sv.now, names)}` : '') }));
+    }
+    if (ch.col === '*') return node;
+    const btn = el('button.hc-lin', { type: 'button', text: '계보', title: '이 칸이 지금 값이 되기까지' });
+    node.querySelector('.t').append(btn);
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const open = node.querySelector('.hc-lineage');
+      if (open) { open.remove(); return; }
+      let rows;
+      try { rows = await this.api.lineage(ch.tbl, ch.key, ch.col); } catch (err) { toast(err.message, 'warn'); return; }
+      const box = el('div.hc-lineage');
+      for (const r of rows) {
+        const who = whoOf(r.commit);
+        box.append(el('div.hl-row', {}, [
+          el(`span.hc-who.${who}`, { text: who === 'claude' ? '✱' : who === 'system' ? '·' : '나' }),
+          el('span.hl-msg', { text: `${whenText(r.commit.createdAt)} ${r.commit.message || KIND[r.commit.kind] || ''}${r.commit.branchId != null ? ' (브랜치)' : ''}`,
+            title: r.commit.instruction ? `지시: ${r.commit.instruction}` : '' }),
+          el('span.hl-v', { text: `${fmtValue(ch.tbl, ch.col, r.before, names)} → ${fmtValue(ch.tbl, ch.col, r.after, names)}` }),
+        ]));
+      }
+      if (!rows.length) box.append(el('div.hc-meta', { text: '기록 없음' }));
+      node.append(box);
+    });
+    return node;
   }
 
   async #revert(c) {
