@@ -848,12 +848,13 @@ function registerIpc() {
     }
   });
 
-  // JSON 파일로 반출 / 반입
+  // 파일로 반출(JSON · AI용 YAML — 제안 이름의 확장자로 고른다) / 반입(JSON·YAML)
   ipcMain.handle('file:export', async (e, json, suggested) => {
+    const yaml = /\.ya?ml$/i.test(suggested ?? '');
     const { canceled, filePath } = await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender) ?? win, {
-      title: '로드맵 반출',
+      title: yaml ? 'AI용 반출' : '로드맵 반출',
       defaultPath: suggested ?? 'roadmap.json',
-      filters: [{ name: 'JSON', extensions: ['json'] }],
+      filters: [yaml ? { name: 'YAML', extensions: ['yaml', 'yml'] } : { name: 'JSON', extensions: ['json'] }],
     });
     if (canceled || !filePath) return { ok: false, error: null };
     try {
@@ -868,7 +869,7 @@ function registerIpc() {
     const { canceled, filePaths } = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender) ?? win, {
       title: '로드맵 반입',
       properties: ['openFile'],
-      filters: [{ name: 'JSON', extensions: ['json'] }],
+      filters: [{ name: 'JSON·YAML', extensions: ['json', 'yaml', 'yml'] }, { name: '모든 파일', extensions: ['*'] }],
     });
     if (canceled || !filePaths[0]) return { ok: false, error: null };
     try {

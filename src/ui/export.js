@@ -7,6 +7,7 @@
  */
 import { $, el } from './dom.js';
 import { toast } from './toast.js';
+import YAML from 'yaml';
 
 /**
  * 내보내기에 메모(포스트잇)를 담을지 — PNG·PDF·인쇄·JSON 반출이 같은 값을 쓴다. 이 PC에 기억한다(보는 사람의 편의 설정이라
@@ -60,6 +61,54 @@ export function exportJsonText(store, { memos = exportMemos.on ?? exportMemos.ge
   const doc = JSON.parse(store.toJSON(0));
   delete doc.meta.memos;
   return JSON.stringify(doc, null, 2);
+}
+
+/**
+ * AI(LLM)용 반출 — 읽는 법·고치는 법(docs/JSON_FOR_LLM.md)을 '#' 주석으로 앞에 붙인 YAML 한 파일(2026-12-15 사용자: JSON만 받은 AI는
+ * 어떤 시스템인지·어떻게 고치는지 모른다). 데이터는 JSON 반출과 같은 문서 그대로(화면 값까지) — AI가 고쳐 돌려준 파일을 반입하면
+ * 보드가 그 내용으로 바뀌므로 빼면 안 된다. 주석은 YAML이 버리니 반입은 데이터만 읽는다(parseDocText).
+ */
+const AI_GUIDE_URL = './docs/JSON_FOR_LLM.md';
+export async function exportAiText(store, opts) {
+  const doc = JSON.parse(exportJsonText(store, opts));
+  let guide = '';
+  try {
+    const res = await fetch(AI_GUIDE_URL);
+    if (res.ok) guide = await res.text();
+  } catch { /* 못 읽으면 머리말만 */ }
+  // 사람에게 하는 '쓰는 법'(첫 --- 위)은 빼고 본문만 — 이 파일 자체가 그 쓰는 법을 따른 결과다
+  const cut = guide.search(/^---\s*$/m);
+  if (cut >= 0) guide = guide.slice(cut).replace(/^---\s*\n/, '');
+  const today = new Date();
+  const ymd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const intro = [
+    'WOLFPACK 보드 — AI(LLM)용 반출 (YAML)',
+    `보드: ${doc.meta?.name ?? ''} · 반출: ${ymd} · 문서 형식 v${doc.version}`,
+    '',
+    '이 파일은 일정 보드(WOLFPACK) 하나를 YAML로 담은 것이다. "#" 줄은 AI가 읽도록 붙인 설명이고, 주석이 끝난 뒤가 데이터다.',
+    '설명의 예시는 JSON 표기지만 필드 이름·값·구조는 아래 YAML과 똑같다.',
+    '- 질문에 답할 때: 아래 설명(§0~§11)대로 데이터를 읽는다.',
+    '- 고쳐 달라고 하면: §12대로 고친 뒤 **이 파일 전체를 YAML로** 돌려준다(설명 주석은 빼도 된다). 사람이 그 파일을',
+    '  WOLFPACK의 데이터 › 반입으로 다시 넣는다 — 빠뜨린 일정·트랙·관계는 보드에서 빠진다.',
+    '',
+  ];
+  const lines = [...intro, ...guide.replace(/\r\n/g, '\n').trimEnd().split('\n')];
+  const head = lines.map((l) => (l ? `# ${l}` : '#')).join('\n');
+  // lineWidth 0 — 긴 글을 접지 않는다(AI가 고치다 접힌 줄을 깨뜨리지 않게). 여러 줄 글(비고)은 블록(|)으로 나온다.
+  const body = YAML.stringify(doc, { lineWidth: 0 });
+  return `${head}\n\n# ── 데이터 ──\n${body}`;
+}
+
+/**
+ * 반입 글 → 문서 객체. JSON이든 YAML(AI용 반출, 주석 포함)이든 받는다 — YAML 1.2는 JSON을 품지만 JSON 오류 위치를 그대로 알리려고 갈라 읽는다.
+ * AI 대화에서 그대로 복사해 온 코드 울타리(```yaml … ```)는 걷어 낸다. 읽지 못하면 사람이 AI에게 전할 수 있게 위치가 든 오류를 던진다.
+ */
+export function parseDocText(text) {
+  let t = String(text ?? '').replace(/^\uFEFF/, '');
+  const fence = t.match(/^\s*```[\w-]*[ \t]*\r?\n([\s\S]*?)\r?\n```\s*$/);
+  if (fence) t = fence[1];
+  if (/^\s*[{[]/.test(t)) return JSON.parse(t);
+  return YAML.parse(t, { schema: 'core', uniqueKeys: true });
 }
 
 /**
@@ -136,6 +185,8 @@ const stamp = () => new Date().toISOString().slice(0, 10);
 
 const fileBase = (store) =>
   (store.meta.name || 'roadmap').replace(/[\/:*?"<>|]/g, '_');
+/** AI용 반출 파일 이름 */
+export const aiFileName = (store) => `${fileBase(store)}-${stamp()}-AI.yaml`;
 
 /**
  * 주의: PNG 캡처는 창이 화면에 보이는 상태여야 한다. Chromium이 숨겨진 창에는

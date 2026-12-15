@@ -33,7 +33,7 @@ export const AREAS = {
   panel: ['src/ui/panels/item.js', 'src/ui/panels/manager.js', 'src/ui/combine.js', 'src/ui/dialog.js', 'src/styles/panel.css'],
   note: ['src/ui/noteEditor.js', 'src/ui/markdown.js'],
   config: ['src/ui/panels/config.js'],
-  data: ['src/ui/panels/data.js', 'src/ui/export.js', 'src/styles/print.css'],
+  data: ['src/ui/panels/data.js', 'src/ui/export.js', 'src/styles/print.css', 'docs/JSON_FOR_LLM.md'],
   ctxmenu: ['src/ui/ctxmenu.js'],
   tabs: ['src/ui/tabs.js', 'src/ui/reorder.js', 'src/styles/tabs.css'],
   launcher: ['src/ui/launcher.js', 'src/ui/trash.js', 'src/ui/help.js', 'src/ui/theme.js', 'docs/HELP.md', 'src/styles/launcher.css'],

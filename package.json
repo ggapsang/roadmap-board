@@ -24,7 +24,8 @@
     "@lezer/highlight": "^1.2.5",
     "@lezer/markdown": "^1.7.2",
     "better-sqlite3": "^13.0.3",
-    "d3-force": "^3.0.0"
+    "d3-force": "^3.0.0",
+    "yaml": "^2.9.1"
   },
   "build": {
     "appId": "kr.daim.wolfpack",
@@ -35,7 +36,8 @@
       "electron/**/*",
       "package.json",
       "assets/**/*",
-      "docs/HELP.md"
+      "docs/HELP.md",
+      "docs/JSON_FOR_LLM.md"
     ],
     "asarUnpack": [
       "**/*.node"

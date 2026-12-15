@@ -1,8 +1,8 @@
 /**
- * 데이터 패널 — 표시 기간, JSON 반출/반입, 변경 이력, 초기화.
+ * 데이터 패널 — 표시 기간, JSON 반출/반입(반입은 YAML도), AI용 반출(YAML), 변경 이력, 초기화.
  * 변경 이력 섹션은 SQLite(Electron)에서만 나타난다.
  */
-import { exportMemos, exportJsonText } from '../export.js';
+import { exportMemos, exportJsonText, exportAiText, aiFileName, parseDocText } from '../export.js';
 import { SEED } from '../../config/seed.js';
 import { prepare, reidentify } from '../../core/schema.js';
 import { $, el, clear, button } from '../dom.js';
@@ -26,6 +26,7 @@ export class DataPanel {
     $('d-export').addEventListener('click', () => this.#exportFile());
     $('d-memos').addEventListener('change', (e) => exportMemos.set(e.target.checked));
     $('d-import').addEventListener('click', () => this.#importFile());
+    $('d-ai').addEventListener('click', () => this.exportAi());
   }
 
   open() {
@@ -146,20 +147,84 @@ export class DataPanel {
     toast('파일을 내려받았습니다');
   }
 
+  /**
+   * AI용 반출 — 읽는 법·고치는 법을 주석으로 앞에 붙인 YAML(export.js exportAiText). 도구 모음 내보내기 메뉴도 이것을 부른다.
+   * 메모는 JSON 반출과 같은 설정을 따른다.
+   */
+  async exportAi() {
+    const text = await exportAiText(this.store);
+    const name = aiFileName(this.store);
+    if (this.adapter.exportJson) {
+      const saved = await this.adapter.exportJson(text, name);
+      if (saved) toast('저장했습니다: ' + saved);
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/yaml' }));
+    const a = el('a', { href: url, download: name });
+    a.click();
+    URL.revokeObjectURL(url);
+    toast('파일을 내려받았습니다');
+  }
+
+  /** 반입 — JSON 반출 파일이든 AI가 고쳐 돌려준 YAML이든(parseDocText) */
+  #applyText(text) {
+    let raw;
+    try { raw = parseDocText(text); }
+    catch (err) {
+      // 읽지 못한 위치를 보여 준다 — 그대로 AI에게 전해 고치게 할 수 있다
+      const why = String(err?.message ?? err).split('\n')[0];
+      toast(`JSON·YAML 형식을 읽지 못했습니다: ${why}`, 'warn');
+      return;
+    }
+    this.#replace(this.#adoptIds(this.#keepUnstated(raw)), '파일 반입');
+  }
+
+  /**
+   * 파일에 **키가 아예 없는** 화면 값은 지금 보드 것을 그대로 둔다 — AI는 '무시해도 되는' 화면 값(화살표 모양·구간·메모·카드 크기 등)을
+   * 줄여 돌려주기 쉽고, 반입은 보드를 파일 내용으로 바꾸므로 그대로 두면 지워진다. 키가 있으면(빈 목록이라도) 파일대로.
+   * 일정·관계·트랙 목록 같은 본질은 손대지 않는다 — 빠진 일정은 정말로 보드에서 빠진다. 메모를 빼고 반출한 파일도 이 길로 메모가 남는다.
+   */
+  #keepUnstated(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+    const cur = JSON.parse(this.store.toJSON(0));
+    if (!('bands' in raw) && cur.bands) raw.bands = cur.bands;
+    if (raw.meta && typeof raw.meta === 'object') {
+      for (const k of ['display', 'arrows', 'memos', 'hidden', 'hiddenTracks']) {
+        if (!(k in raw.meta) && k in (cur.meta ?? {})) raw.meta[k] = cur.meta[k];
+      }
+    }
+    const curItems = new Map((cur.items ?? []).map((it) => [it.id, it]));
+    for (const it of Array.isArray(raw.items) ? raw.items : []) {
+      const was = it && typeof it === 'object' ? curItems.get(it.id) : null;
+      if (!was?.place) continue;
+      if (!it.place || typeof it.place !== 'object') it.place = {};
+      // 트랙(t·tracks·sp)은 한 덩어리 — 하나라도 적었으면 나머지를 옛 값으로 채우지 않는다(t만 바꿔 옮겼는데 옛 tracks가 붙어 두 트랙에 걸치지 않게)
+      const moved = ['t', 'tracks', 'sp'].some((k) => k in it.place || k in it);
+      for (const [k, v] of Object.entries(was.place)) {
+        if (k in it.place || k in it) continue;
+        if (moved && (k === 't' || k === 'tracks' || k === 'sp')) continue;
+        it.place[k] = v;
+      }
+    }
+    const curTracks = new Map((cur.tracks ?? []).map((t) => [t.id, t]));
+    for (const t of Array.isArray(raw.tracks) ? raw.tracks : []) {
+      const was = t && typeof t === 'object' ? curTracks.get(t.id) : null;
+      if (!was) continue;
+      for (const k of ['w', 'fill', 'axis']) if (!(k in t) && k in was) t[k] = was[k];
+    }
+    return raw;
+  }
+
   async #importFile() {
     if (this.adapter.importJson) {
       const text = await this.adapter.importJson();
-      if (!text) return;
-      try { this.#replace(this.#adoptIds(JSON.parse(text)), '파일 반입'); }
-      catch { toast('JSON 형식을 확인해 주세요', 'warn'); }
+      if (text) this.#applyText(text);
       return;
     }
-    const input = el('input', { type: 'file', accept: '.json,application/json' });
+    const input = el('input', { type: 'file', accept: '.json,.yaml,.yml,application/json,application/yaml' });
     input.addEventListener('change', async () => {
       const file = input.files?.[0];
-      if (!file) return;
-      try { this.#replace(this.#adoptIds(JSON.parse(await file.text())), '파일 반입'); }
-      catch { toast('JSON 형식을 확인해 주세요', 'warn'); }
+      if (file) this.#applyText(await file.text());
     });
     input.click();
   }

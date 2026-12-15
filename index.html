@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; script-src 'self' 'sha256-3+oWwULpbgt3ksol5GjarfcNCaRiHBVpGOaZ2897UOY='">
+      content="default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; script-src 'self' 'sha256-+X4cERKFImjxSBti++w/Ib5VkDA+4l/q9jDmSD+uIpo='">
 <title>WOLFPACK</title>
-<!-- 그래프 뷰의 d3-force·비고 편집기의 CodeMirror(ESM)가 서로를 이름으로 부른다('d3-quadtree', '@codemirror/state' 등).
+<!-- 그래프 뷰의 d3-force·비고 편집기의 CodeMirror(ESM)가 서로를 이름으로 부른다('d3-quadtree', '@codemirror/state' 등). AI용 반출·반입의 yaml도 여기.
      번들러가 없어 import map으로 잇는다.
      CSP는 이 한 덩어리만 해시로 허용한다 — 내용을 바꾸면 위 script-src의 sha256도 다시 계산해야 한다. -->
-<script type="importmap">{"imports":{"d3-force":"./node_modules/d3-force/src/index.js","d3-quadtree":"./node_modules/d3-quadtree/src/index.js","d3-dispatch":"./node_modules/d3-dispatch/src/index.js","d3-timer":"./node_modules/d3-timer/src/index.js","@codemirror/state":"./node_modules/@codemirror/state/dist/index.js","@codemirror/view":"./node_modules/@codemirror/view/dist/index.js","@codemirror/language":"./node_modules/@codemirror/language/dist/index.js","@codemirror/commands":"./node_modules/@codemirror/commands/dist/index.js","@codemirror/lang-markdown":"./node_modules/@codemirror/lang-markdown/dist/index.js","@codemirror/autocomplete":"./node_modules/@codemirror/autocomplete/dist/index.js","@codemirror/lang-html":"./node_modules/@codemirror/lang-html/dist/index.js","@codemirror/lang-css":"./node_modules/@codemirror/lang-css/dist/index.js","@codemirror/lang-javascript":"./node_modules/@codemirror/lang-javascript/dist/index.js","@lezer/markdown":"./node_modules/@lezer/markdown/dist/index.js","@lezer/highlight":"./node_modules/@lezer/highlight/dist/index.js","@lezer/common":"./node_modules/@lezer/common/dist/index.js","@lezer/lr":"./node_modules/@lezer/lr/dist/index.js","@lezer/html":"./node_modules/@lezer/html/dist/index.js","@lezer/css":"./node_modules/@lezer/css/dist/index.js","@lezer/javascript":"./node_modules/@lezer/javascript/dist/index.js","@marijn/find-cluster-break":"./node_modules/@marijn/find-cluster-break/src/index.js","style-mod":"./node_modules/style-mod/src/style-mod.js","w3c-keyname":"./node_modules/w3c-keyname/index.js","crelt":"./node_modules/crelt/index.js"}}</script>
+<script type="importmap">{"imports":{"d3-force":"./node_modules/d3-force/src/index.js","d3-quadtree":"./node_modules/d3-quadtree/src/index.js","d3-dispatch":"./node_modules/d3-dispatch/src/index.js","d3-timer":"./node_modules/d3-timer/src/index.js","@codemirror/state":"./node_modules/@codemirror/state/dist/index.js","@codemirror/view":"./node_modules/@codemirror/view/dist/index.js","@codemirror/language":"./node_modules/@codemirror/language/dist/index.js","@codemirror/commands":"./node_modules/@codemirror/commands/dist/index.js","@codemirror/lang-markdown":"./node_modules/@codemirror/lang-markdown/dist/index.js","@codemirror/autocomplete":"./node_modules/@codemirror/autocomplete/dist/index.js","@codemirror/lang-html":"./node_modules/@codemirror/lang-html/dist/index.js","@codemirror/lang-css":"./node_modules/@codemirror/lang-css/dist/index.js","@codemirror/lang-javascript":"./node_modules/@codemirror/lang-javascript/dist/index.js","@lezer/markdown":"./node_modules/@lezer/markdown/dist/index.js","@lezer/highlight":"./node_modules/@lezer/highlight/dist/index.js","@lezer/common":"./node_modules/@lezer/common/dist/index.js","@lezer/lr":"./node_modules/@lezer/lr/dist/index.js","@lezer/html":"./node_modules/@lezer/html/dist/index.js","@lezer/css":"./node_modules/@lezer/css/dist/index.js","@lezer/javascript":"./node_modules/@lezer/javascript/dist/index.js","@marijn/find-cluster-break":"./node_modules/@marijn/find-cluster-break/src/index.js","style-mod":"./node_modules/style-mod/src/style-mod.js","w3c-keyname":"./node_modules/w3c-keyname/index.js","crelt":"./node_modules/crelt/index.js","yaml":"./node_modules/yaml/browser/index.js"}}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -73,8 +73,9 @@
       <button type="button" role="menuitem" id="ex-png" title="미리보기에서 설정을 고르고 저장합니다">PNG 이미지로…</button>
       <button type="button" role="menuitem" id="ex-pdf" title="미리보기에서 설정을 고르고 저장합니다">PDF로…</button>
       <button type="button" role="menuitem" id="ex-print" title="미리보기에서 설정을 고르고 인쇄합니다">인쇄…</button>
+      <button type="button" role="menuitem" id="ex-ai" title="AI가 이 보드를 읽고 고칠 수 있게, 읽는 법·고치는 법 설명을 앞에 붙인 YAML 파일로 저장합니다 (데이터 › 반입으로 되돌려 넣기)">AI용 YAML로…</button>
       <div class="menu-sep" role="separator"></div>
-      <button type="button" role="menuitemcheckbox" id="ex-memos" aria-checked="true" title="PNG·PDF·인쇄·JSON 반출에 메모(포스트잇)를 담을지">메모 함께 내보내기</button>
+      <button type="button" role="menuitemcheckbox" id="ex-memos" aria-checked="true" title="PNG·PDF·인쇄·JSON·AI용 반출에 메모(포스트잇)를 담을지">메모 함께 내보내기</button>
     </div>
   </div>
   <button class="btn" id="btnData" type="button">
@@ -330,9 +331,10 @@
     <div class="sect">파일</div>
     <div class="row">
       <button class="btn outline" id="d-export" type="button">JSON 반출</button>
-      <button class="btn outline" id="d-import" type="button">JSON 반입</button>
+      <button class="btn outline" id="d-import" type="button" title="JSON 반출 파일이나 AI가 고쳐 돌려준 YAML을 넣습니다 — 보드가 그 내용으로 바뀝니다(Ctrl+Z로 되돌리기)">반입 (JSON·YAML)</button>
     </div>
-    <div class="fld"><label class="chk"><input type="checkbox" id="d-memos" checked> JSON 반출에 메모 포함 <span class="muted desc">(도구 모음 내보내기의 '메모 함께 내보내기'와 같은 설정)</span></label></div>
+    <button class="btn outline wide" id="d-ai" type="button" title="AI가 이 보드를 읽고 고칠 수 있게, 읽는 법·고치는 법 설명을 앞에 붙인 YAML 파일로 반출합니다">AI용 반출 (설명 포함 YAML)</button>
+    <div class="fld"><label class="chk"><input type="checkbox" id="d-memos" checked> JSON·AI용 반출에 메모 포함 <span class="muted desc">(도구 모음 내보내기의 '메모 함께 내보내기'와 같은 설정)</span></label></div>
 
     <div class="sect">JSON 직접 편집</div>
     <textarea class="json" id="d-json" spellcheck="false" aria-label="문서 JSON"></textarea>

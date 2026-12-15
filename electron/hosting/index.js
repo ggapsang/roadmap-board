@@ -413,7 +413,7 @@ export class HostingManager {
   /** 렌더러가 import하는 파일만 내준다 — index.html·src·assets·도움말, import map이 가리키는 패키지. electron/·DB는 내주지 않는다 */
   #allowedPaths() {
     const prefixes = ['/src/', '/assets/'];
-    const exact = new Set(['/index.html', '/docs/HELP.md']);
+    const exact = new Set(['/index.html', '/docs/HELP.md', '/docs/JSON_FOR_LLM.md']);   // AI용 반출이 읽는 법을 붙인다
     try {
       const html = fs.readFileSync(path.join(this.root, 'index.html'), 'utf8');
       const map = JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)?.[1] ?? '{}');

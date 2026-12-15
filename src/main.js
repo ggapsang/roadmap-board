@@ -164,6 +164,7 @@ async function boot() {
       redrawArrows: () => board.redrawArrows(),
       openTracks: () => configPanel.open(view.selectedTrack),
       openData: () => dataPanel.open(),
+      exportAi: () => dataPanel.exportAi(),
       nudgeFont: (d) => nudgeFont(d),
       exportPreview: (format) => {
         panels.close();

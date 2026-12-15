@@ -54,6 +54,7 @@ export function initToolbar({ store, view, actions }) {
   $('ex-png').addEventListener('click', () => { closeMenu(); actions.exportPreview('png'); });
   $('ex-pdf').addEventListener('click', () => { closeMenu(); actions.exportPreview('pdf'); });
   $('ex-print').addEventListener('click', () => { closeMenu(); actions.exportPreview('print'); });
+  $('ex-ai').addEventListener('click', () => { closeMenu(); actions.exportAi(); });
   // 메모 함께 내보내기 — 켜고 끄는 동안 메뉴는 열어 둔다
   $('ex-memos').addEventListener('click', (e) => { e.stopPropagation(); exportMemos.set(!exportMemos.get()); });
   syncExportMemos();
