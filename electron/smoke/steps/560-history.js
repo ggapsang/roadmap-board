@@ -16,6 +16,7 @@ export default {
       // 시작점 — 앞 단계들이 남긴 것까지 기록해 둔다(이 단계의 '이 시점으로' 목표)
       await r.store.flush();
       const base = (await api.commit('스모크 시작점')) ?? (await api.list({ limit: 1 }))[0];
+      await ui.afterWide();                             // DB에서 다시 읽은 문서가 기준 — 앞 단계가 화면에만 남긴 모양(정규화 전)과 견주지 않게
       const orig = r.store.toJSON(0);
       const A = r.store.items.find((it) => !it.parent && it.ty === 'bar');
       const B = r.store.items.find((it) => !it.parent && it.ty === 'bar' && it.id !== A.id);
@@ -61,6 +62,10 @@ export default {
       const rs = await api.restore(base.id);
       await ui.afterWide();
       o.restored = !!rs.backup && await until(() => r.store.toJSON(0) === orig);
+      if (!o.restored) {
+        const now = JSON.parse(r.store.toJSON(0)), was = JSON.parse(orig);
+        o.diff = Object.keys(was).filter((k) => JSON.stringify(was[k]) !== JSON.stringify(now[k]));
+      }
       o.lineage = (await api.lineage('event', A.id, 'title')).length >= 3;
       r.panels?.close?.({ force: true });
       document.querySelector('[data-close]')?.closest('.panel.open')?.querySelector('[data-close]')?.click();

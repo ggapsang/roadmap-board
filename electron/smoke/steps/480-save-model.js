@@ -1,4 +1,7 @@
+import fs from 'node:fs';
 // 스모크 단계 'save-model' — electron/smoke/index.js가 순서대로 부른다. areas: 어느 코드를 고쳤을 때 돌릴지(index.js AREAS).
+// DB 스키마는 마이그레이션 파일 가장 큰 번호까지 — 새 마이그레이션을 더할 때 이 단계를 고치지 않아도 되게
+const LATEST = Math.max(...fs.readdirSync(new URL('../../db/migrations/', import.meta.url)).map((f) => Number(f.slice(0, 3))).filter(Number.isFinite));
 export default {
   name: 'save-model',
   areas: ["db"],
@@ -107,7 +110,7 @@ export default {
     return saveModel;
   },
   check: (saveModel) => saveModel?.seedCollision === true
-    && saveModel?.schema === 28
+    && saveModel?.schema === LATEST
     && saveModel?.stale1?.merged === true
     && saveModel?.stale1?.kids === 2
     && saveModel?.stale1?.zGone === true
