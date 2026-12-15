@@ -168,7 +168,7 @@ branch(id, name, scope_json, base_commit_id, file, status, created_at, merged_at
 
 ## 13. 화면 (시안)
 
-Claude Design 시안: (게시되면 링크) — 지금 화면 구성 → Claude 단추·모드 → 갈래 열기·커밋 목록 → 합치기(보드별·충돌) → 이력(커밋 그래프) → 계보 →
+Claude Design 시안: https://claude.ai/artifact/GxXF6Hdrxqus9i8yDSrTZU (비공개, 2026-12-15) — 지금 화면 구성 → Claude 단추·모드 → 갈래 열기·커밋 목록 → 합치기(보드별·충돌) → 이력(커밋 그래프) → 계보 →
 Claude 작업 추적 → 과거 시점에서 갈래 → 되돌리기 충돌. 사용자 UI 검토를 거쳐 이 절을 확정한다.
 
 ## 14. 단계
