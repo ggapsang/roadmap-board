@@ -1,7 +1,7 @@
 /**
  * Claude 확장 꾸러미 — dist/WOLFPACK-<버전>.mcpb (docs/BRANCH.md §11). Claude Desktop 설정 › 확장 프로그램에 끌어다 놓거나 두 번 눌러 설치한다.
  * 안에는 다리(electron/mcp/bridge.cjs)뿐 — Claude에 든 Node로 돌고, 앱이 적어 둔 %APPDATA%/wolfpack/mcp-launch.json으로 떠 있는 WOLFPACK에
- * 붙는다(꺼져 있으면 트레이로 띄운다). 도구 처리는 앱 안 서버가 한다 — 도구를 바꿔도 앱만 고치면 되고 꾸러미는 다시 안 만들어도 된다.
+ * 붙는다(앱을 띄우지 않는다 — 꺼져 있으면 '꺼져 있음', 켜지면 다시 붙는다). 도구 처리는 앱 안 서버가 한다 — 도구를 바꿔도 앱만 고치면 되고 꾸러미는 다시 안 만들어도 된다.
  * .mcpb는 zip이다 — PowerShell Compress-Archive로 묶는다.
  */
 import fs from 'node:fs';
@@ -41,7 +41,7 @@ const manifest = {
   display_name: 'WOLFPACK',
   version: pkg.version,
   description: '이 PC에서 켜 둔 WOLFPACK 로드맵을 Claude가 읽고, 브랜치에 고칩니다(합치기는 사용자).',
-  long_description: '이 PC의 WOLFPACK 앱에 이름 있는 파이프로 붙습니다. Claude가 여러 보드를 읽고 변경 기록을 보며, 브랜치를 만들어 고칩니다 — 고친 것은 지시·이유와 함께 기록으로 남고, 메인에 합치는 것은 앱에서 사용자가 합니다. 모드(끔·읽기만·브랜치에서 작업·메인에 바로)와 보드마다 공개 범위는 앱의 도구 막대 MCP에서 정합니다. WOLFPACK이 꺼져 있으면 트레이로 켭니다. 데이터를 이 PC 밖으로 보내지 않습니다(Claude와의 대화 말고는).',
+  long_description: '이 PC의 WOLFPACK 앱에 이름 있는 파이프로 붙습니다. Claude가 여러 보드를 읽고 변경 기록을 보며, 브랜치를 만들어 고칩니다 — 고친 것은 지시·이유와 함께 기록으로 남고, 메인에 합치는 것은 앱에서 사용자가 합니다. 모드(끔·읽기만·브랜치에서 작업·메인에 바로)와 보드마다 공개 범위는 앱의 도구 막대 MCP에서 정합니다. WOLFPACK을 켜 두어야 합니다 — 이 확장은 앱을 켜지 않고, 꺼져 있으면 꺼져 있다고 알립니다(켜면 다시 연결됩니다). 데이터를 이 PC 밖으로 보내지 않습니다(Claude와의 대화 말고는).',
   author: { name: pkg.author || 'WOLFPACK' },
   icon: 'icon.png',
   server: {

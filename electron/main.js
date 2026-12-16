@@ -1115,25 +1115,22 @@ function startMcp(file) {
  */
 function writeLaunchInfo(file) {
   if (SMOKE || REPRO || process.argv.includes('--db')) return;
-  const appArgs = [...(app.isPackaged ? [] : [app.getAppPath()]), '--background'];
+  // 다리는 앱을 띄우지 않는다 — 파이프와, 앱이 꺼져 있을 때 Claude에게 보여 줄 도구 목록만(electron/mcp/bridge.cjs)
   try {
     fs.writeFileSync(path.join(app.getPath('userData'), 'mcp-launch.json'),
-      JSON.stringify({ pipe: pipePath(file), command: process.execPath, args: appArgs, version: app.getVersion() }, null, 2));
+      JSON.stringify({ pipe: pipePath(file), version: app.getVersion(), server: mcp.manifest() }, null, 2));
   } catch (err) { console.error('[mcp] 실행 정보를 적지 못했습니다:', err.message); }
 }
 
 /**
  * 연결 설정에 넣을 명령 — 이 실행 파일을 Node로(ELECTRON_RUN_AS_NODE) 돌려 다리(electron/mcp/bridge.cjs)를 띄운다. 다리는 이 앱의 파이프로
- * 붙고, 앱이 꺼져 있으면 '--' 뒤 명령으로 트레이에 띄운다(설치판 WOLFPACK.exe --background, 개발 실행 electron.exe <앱 폴더> --background).
- * 설치판의 다리 파일은 asar 밖(asarUnpack)에 있다.
+ * 붙는다 — 앱을 띄우지 않는다(꺼져 있으면 '꺼져 있음'으로 답하고, 켜지면 다시 붙는다). 설치판의 다리 파일은 asar 밖(asarUnpack)에 있다.
  */
 function bridgeCommand() {
   const bridge = app.isPackaged
     ? path.join(process.resourcesPath, 'app.asar.unpacked', 'electron', 'mcp', 'bridge.cjs')
     : path.join(HERE, 'mcp', 'bridge.cjs');
-  const appArgs = [...(app.isPackaged ? [] : [app.getAppPath()]), '--background'];
-  if (process.argv.includes('--db')) appArgs.push('--db', resolveDbPath());
-  return { command: process.execPath, args: [bridge, '--pipe', pipePath(resolveDbPath()), '--', process.execPath, ...appArgs], env: { ELECTRON_RUN_AS_NODE: '1' } };
+  return { command: process.execPath, args: [bridge, '--pipe', pipePath(resolveDbPath())], env: { ELECTRON_RUN_AS_NODE: '1' } };
 }
 
 app.on('window-all-closed', () => {

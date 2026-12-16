@@ -152,11 +152,15 @@ branch(id, name, scope_json, base_commit_id, file, status, created_at, merged_at
 
 - **길**: Claude(데스크톱 앱·Claude Code)는 stdio 다리 `electron/mcp/bridge.cjs`를 띄운다 — 앱 실행 파일을 Node로(`ELECTRON_RUN_AS_NODE=1`,
   창·GPU 없음) 돌리는 작은 스크립트다(Electron 메인 프로세스는 Windows에서 stdin을 읽지 못해 `--mcp` 플래그 방식은 버렸다). 다리는 떠 있는 앱의
-  이름 있는 파이프(`\\.\pipe\wolfpack-mcp-<DB 경로 해시>` — `--db`로 연 앱끼리 섞이지 않는다)로 줄 단위 JSON-RPC를 그대로 넘기고, 앱이 꺼져
-  있으면 `--background`(첫 창을 트레이에 숨김)로 띄운다. 설치판의 다리 파일은 `asarUnpack`. 서버(`electron/mcp/server.js`·`protocol.js`·`tools.js`)는
+  이름 있는 파이프(`\\.\pipe\wolfpack-mcp-<DB 경로 해시>` — `--db`로 연 앱끼리 섞이지 않는다)로 줄 단위 JSON-RPC를 넘긴다. 설치판의 다리 파일은 `asarUnpack`.
+  **다리는 앱을 띄우지 않는다(2026-12-16 사용자 — FLET처럼).** 처음엔 꺼져 있으면 `--background`로 트레이에 띄웠는데, 사용자가 켠 적도 끌 줄도 모르는
+  앱이 숨어 있고, 사용자가 `npm start`로 켠 새 앱은 그 옛 앱에 밀려 곧바로 꺼졌다(한 번만 뜨는 앱). 그래서 Claude와의 세션은 다리가 쥔다 —
+  initialize·ping은 다리가 답하고, 앱이 꺼져 있으면 도구 목록은 앱이 마지막에 적어 둔 것(`mcp-launch.json`의 `server`), 도구 호출은 '앱이 꺼져 있음'.
+  앱이 켜지면(다시 켜져도) 2초마다 파이프를 찾아 다시 붙고, 앱 쪽 세션에 Claude의 initialize를 다시 보낸 뒤 Claude에 `tools/list_changed`를 알린다 —
+  앱을 껐다 켜도 Claude를 다시 켤 필요가 없다. 서버(`electron/mcp/server.js`·`protocol.js`·`tools.js`)는
   앱 메인 프로세스 안 — SDK 없이 initialize·tools/list·tools/call·ping만. 연결 설정(다리 명령·인자·환경)은 앱이 만들어 복사해 준다.
   **Claude Desktop 확장(`npm run mcpb` → dist/WOLFPACK-<버전>.mcpb, 2026-12-16 사용자 — FLET처럼 플러그인 목록에)**: 꾸러미엔 다리만 들고 Claude에 든
-  Node로 돈다. 앱이 켤 때마다 `userData/mcp-launch.json`(파이프·앱을 띄울 명령, 기본 DB로 켠 앱만)을 적고 다리는 인자 없이 그 파일을 읽는다 —
+  Node로 돈다. 앱이 켤 때마다 `userData/mcp-launch.json`(파이프·서버 정보·도구 목록, 기본 DB로 켠 앱만)을 적고 다리는 인자 없이 그 파일을 읽는다 —
   설정이 없다. Claude Desktop(스토어판)의 설정 파일은 `%LOCALAPPDATA%/Claude-Data/claude_pzs8sxrjxfjjc/claude_desktop_config.json`이다
   (`%APPDATA%/Claude/`는 옛 자리 — 2026-12-16에 거기 고쳐 안 뜨던 일).
 - **모드**(이 PC 설정): 끔 / 읽기만 / **브랜치에서 작업(기본)** / 메인에 바로(Claude 호출마다 메인에 Claude 커밋 — 되돌릴 수 있다). 보드마다

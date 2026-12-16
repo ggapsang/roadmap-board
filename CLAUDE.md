@@ -60,7 +60,7 @@ electron/          메인 프로세스 — 창, IPC, SQLite
                      branches.js(BranchManager: 브랜치 파일·범위·칸 단위 3방향 합치기·가져오기). 창마다 메인/브랜치(winState st.store) —
                      guard가 요청 동안 db·repo·history를 그 저장소 것으로 바꿔 끼운다(그래서 guard 안 처리는 동기여야 한다)
   mcp/               Claude 연결(docs/BRANCH.md §11) — bridge.cjs(stdio 다리: 앱 실행 파일을 ELECTRON_RUN_AS_NODE로 돌려 이름 있는 파이프로 넘김,
-                     앱이 꺼져 있으면 --background로 띄움, 설치판은 asarUnpack), server.js(McpHost: 파이프 서버·모드 userData/mcp.json·연결 설정),
+                     앱을 띄우지 않는다 — 꺼져 있으면 마지막 도구 목록·'꺼져 있음'으로 답하고 켜지면 다시 붙는다, 설치판은 asarUnpack), server.js(McpHost: 파이프 서버·모드 userData/mcp.json·연결 설정),
                      protocol.js(줄 단위 JSON-RPC — SDK 없음), tools.js(도구·변경 묶음 op·공개 범위 거르개. 읽기는 repo.load만 — openView 금지)
   hosting/index.js   보드 호스팅(docs/SHARE.md) — 사본·이력(hosting·hosting_op)·사내망 웹 서버(SSE+POST)·변경 순서 매기기
 

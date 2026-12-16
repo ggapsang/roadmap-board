@@ -54,6 +54,11 @@ export class McpHost {
     };
   }
 
+  /** 다리가 앱이 꺼져 있을 때 Claude에게 보여 줄 것(서버 정보·안내·도구 목록) — 앱이 켤 때 mcp-launch.json에 적는다 */
+  manifest() {
+    return { serverInfo: { name: 'wolfpack', title: 'WOLFPACK', version: this.version }, instructions: INSTRUCTIONS, tools: this.tools.list() };
+  }
+
   start() {
     if (process.platform !== 'win32') { try { fs.rmSync(this.pipe, { force: true }); } catch { /* 없음 */ } }
     this.server = net.createServer((sock) => {
