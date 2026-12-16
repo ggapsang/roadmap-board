@@ -10,6 +10,7 @@
     "dev": "electron . --dev",
     "example-db": "electron scripts/make-example-db.mjs",
     "dist": "node scripts/dist.mjs",
+    "mcpb": "node scripts/make-mcpb.mjs",
     "test": "electron . --smoke",
     "test:all": "electron . --smoke --all"
   },

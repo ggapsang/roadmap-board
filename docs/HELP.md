@@ -244,7 +244,9 @@
 도구 막대 **MCP** 단추로 Claude(데스크톱 앱·Claude Code)를 이 앱에 연결합니다. 연결하면 Claude가 여러 보드를 읽고, 변경 기록을 보고,
 브랜치를 만들어 고칩니다. 메인에 합치는 것은 내가 합니다. Claude와의 대화는 Claude 쪽 채팅에서 합니다.
 
-- **연결** — 팝오버 아래 **연결 설정 복사**에서 쓰는 Claude를 누릅니다.
+- **연결(확장 프로그램, 권장)** — `WOLFPACK-<버전>.mcpb` 파일을 Claude Desktop의 **설정 › 확장 프로그램**에 끌어다 놓거나 두 번 눌러 설치합니다.
+  설정할 것이 없습니다 — WOLFPACK을 한 번 켜 두면 확장이 알아서 찾습니다(꺼져 있으면 트레이로 켭니다).
+- **연결(설정 직접)** — 팝오버 아래 **연결 설정 복사**에서 쓰는 Claude를 누릅니다.
   - **Claude Desktop**: 복사한 내용을 Claude Desktop의 `claude_desktop_config.json`(설정 › 개발자 › 설정 편집)에 넣고 Claude Desktop을 다시 켭니다.
     이미 다른 MCP 서버가 있으면 `mcpServers` 안에 `wolfpack` 항목만 더합니다.
   - **Claude Code**: 복사한 명령을 터미널에 붙여 실행합니다.

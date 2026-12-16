@@ -155,6 +155,10 @@ branch(id, name, scope_json, base_commit_id, file, status, created_at, merged_at
   이름 있는 파이프(`\\.\pipe\wolfpack-mcp-<DB 경로 해시>` — `--db`로 연 앱끼리 섞이지 않는다)로 줄 단위 JSON-RPC를 그대로 넘기고, 앱이 꺼져
   있으면 `--background`(첫 창을 트레이에 숨김)로 띄운다. 설치판의 다리 파일은 `asarUnpack`. 서버(`electron/mcp/server.js`·`protocol.js`·`tools.js`)는
   앱 메인 프로세스 안 — SDK 없이 initialize·tools/list·tools/call·ping만. 연결 설정(다리 명령·인자·환경)은 앱이 만들어 복사해 준다.
+  **Claude Desktop 확장(`npm run mcpb` → dist/WOLFPACK-<버전>.mcpb, 2026-12-16 사용자 — FLET처럼 플러그인 목록에)**: 꾸러미엔 다리만 들고 Claude에 든
+  Node로 돈다. 앱이 켤 때마다 `userData/mcp-launch.json`(파이프·앱을 띄울 명령, 기본 DB로 켠 앱만)을 적고 다리는 인자 없이 그 파일을 읽는다 —
+  설정이 없다. Claude Desktop(스토어판)의 설정 파일은 `%LOCALAPPDATA%/Claude-Data/claude_pzs8sxrjxfjjc/claude_desktop_config.json`이다
+  (`%APPDATA%/Claude/`는 옛 자리 — 2026-12-16에 거기 고쳐 안 뜨던 일).
 - **모드**(이 PC 설정): 끔 / 읽기만 / **브랜치에서 작업(기본)** / 메인에 바로(Claude 호출마다 메인에 Claude 커밋 — 되돌릴 수 있다). 보드마다
   **공개 범위 설정**(보드마다 공개/비공개, 보드 표시 값) — 비공개 보드의 칸은 읽기·범위·검색·그래프 어디에도 나가지 않는다. 연결 상태·모드·공개 범위·
   연결 설정 복사(Claude Desktop JSON / Claude Code 명령)는 도구 막대 **MCP** 단추의 팝오버에.

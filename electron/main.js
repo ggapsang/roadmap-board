@@ -1085,6 +1085,20 @@ function startMcp(file) {
     onState: () => sendAll('mcp:state', mcp.state()),
   });
   mcp.start();
+  writeLaunchInfo(file);
+}
+
+/**
+ * Claude 확장(WOLFPACK.mcpb, docs/BRANCH.md §11)이 이 앱을 찾는 길 — userData/mcp-launch.json에 파이프와 앱을 띄울 명령을 적어 둔다.
+ * 확장의 다리는 설정 없이 이 파일만 읽는다(개발 실행·설치판 어느 쪽이든 마지막에 켠 쪽). --db로 연 앱·스모크·재현은 적지 않는다(기본 DB만).
+ */
+function writeLaunchInfo(file) {
+  if (SMOKE || REPRO || process.argv.includes('--db')) return;
+  const appArgs = [...(app.isPackaged ? [] : [app.getAppPath()]), '--background'];
+  try {
+    fs.writeFileSync(path.join(app.getPath('userData'), 'mcp-launch.json'),
+      JSON.stringify({ pipe: pipePath(file), command: process.execPath, args: appArgs, version: app.getVersion() }, null, 2));
+  } catch (err) { console.error('[mcp] 실행 정보를 적지 못했습니다:', err.message); }
 }
 
 /**
