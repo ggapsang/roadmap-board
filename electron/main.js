@@ -819,6 +819,27 @@ function registerIpc() {
   ipcMain.handle('history:lineage', guard((_e, tbl, key, col) => history.lineage(tbl, key, col)));
   ipcMain.handle('history:survival', guard((_e, id) => history.survival(id)));
   ipcMain.handle('history:merged', guard((_e, id) => history.mergedCommits(id)));
+  // 아직 메인에 합치지 않은 브랜치 작업 — 메인 창의 변경 이력 맨 위에(합치기 전에 보고 합친다). 브랜치 창에선 자기 기록이 곧 그것이라 없음
+  ipcMain.handle('history:openBranches', guard((e, f) => {
+    if (stateOf(e)?.store) return [];
+    const out = [];
+    for (const b of branches.list()) {
+      if (b.status !== 'open') continue;
+      let c;
+      try { c = branches.ctx(b.id); } catch { continue; }
+      const q = { limit: 50 };
+      if (f?.authorKind) q.authorKind = f.authorKind;
+      if (f?.boardId != null) q.boardId = f.boardId;
+      let ahead = 0;
+      try { ahead = branches.status(b.id).ahead; } catch { /* 셀 수 없음 */ }
+      if (!ahead) continue;                                   // 다 합쳤거나 고친 것이 없다
+      const commits = c.history.list(q).filter((x) => x.kind !== 'init' && x.changes);
+      if (!commits.length) continue;
+      out.push({ id: b.id, name: b.name, scope: b.scope, authorKind: b.authorKind, instruction: b.instruction, ahead, commits });
+    }
+    return out;
+  }));
+  ipcMain.handle('history:branchDetail', guard((_e, bid, id) => branches.ctx(bid).history.detail(id)));
   ipcMain.handle('history:revertPlan', guard((_e, id) => history.revertPlan(id)));
   ipcMain.handle('history:revert', wide((_e, id, force) => history.revert(id, force ?? [])));
   ipcMain.handle('history:restorePlan', guard((_e, id) => history.restorePlan(id)));

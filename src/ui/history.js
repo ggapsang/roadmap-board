@@ -181,19 +181,48 @@ export class HistoryUI {
   }
 
   async render() {
-    const host = clear($('hList'));
+    // 그리기가 겹치면(거르개를 빨리 누름·열기와 다시 그리기) 늦게 끝난 앞 그리기가 목록을 한 번 더 붙인다 — 마지막 것만 붙인다
+    const seq = this.renderSeq = (this.renderSeq ?? 0) + 1;
+    const host = $('hList');
     const f = { limit: 100 };
     if (this.filter.who) f.authorKind = this.filter.who;
     const bid = this.getBoardId();
     if (this.filter.thisBoard && bid != null) f.boardId = bid;
-    let rows;
-    try { rows = await this.api.list(f); } catch (err) { host.append(el('div.hist-empty', { text: err.message })); return; }
-    if (!rows.length) { host.append(el('div.hist-empty', { text: '기록이 없습니다' })); return; }
+    let rows, open = [];
+    try { rows = await this.api.list(f); } catch (err) { if (seq === this.renderSeq) clear(host).append(el('div.hist-empty', { text: err.message })); return; }
+    try { open = (await this.api.openBranches?.(f)) ?? []; } catch { /* 브랜치 없음 */ }
+    if (seq !== this.renderSeq) return;
+    clear(host);
+    // 아직 합치지 않은 브랜치 작업 — 맨 위에. 여기서 보고, 브랜치를 열거나 바로 메인에 합친다
+    for (const b of open) host.append(this.#openBranchNode(b));
+    if (!rows.length && !open.length) { host.append(el('div.hist-empty', { text: '기록이 없습니다' })); return; }
+    if (open.length && rows.length) host.append(el('div.hc-sect', { text: '메인 기록' }));
     for (const c of rows) host.append(this.#commitNode(c));
   }
 
-  #commitNode(c) {
-    const node = el('div.hc' + (c.branchId != null ? '.from-branch' : ''));
+  /** 합치지 않은 브랜치 하나 — 머리(이름·안 합친 칸·지시) + 그 브랜치의 기록들(누르면 바뀐 칸) */
+  #openBranchNode(b) {
+    const who = b.authorKind === 'claude' ? 'Claude' : '나';
+    const box = el('div.hc-open', {}, [
+      el('div.hc-open-head', {}, [
+        el('b', { text: `⎇ ${b.name}` }),
+        el('span.hc-meta', { text: `${who} · 아직 메인에 합치지 않음 · ${b.ahead}칸` }),
+      ]),
+      b.instruction ? el('div.hc-quote', { text: `지시: “${b.instruction}”` }) : null,
+    ]);
+    for (const c of b.commits) box.append(this.#commitNode(c, { branch: b }));
+    const acts = el('div.hc-actions');
+    if (this.branchUi) {
+      acts.append(el('button.btn.cta', { type: 'button', text: '메인에 합치기…', on: { click: async () => { await this.branchUi.merge(b.id); this.openPanel(); } } }));
+      acts.append(el('button.btn.outline', { type: 'button', text: '브랜치 열기', on: { click: () => this.branchUi.enter(b.id) } }));
+    }
+    box.append(acts);
+    return box;
+  }
+
+  /** o.branch: 아직 합치지 않은 브랜치의 기록(그 브랜치 저장소에서 읽는다 — 되돌리기·이 시점으로는 브랜치를 열어서) */
+  #commitNode(c, o = {}) {
+    const node = el('div.hc' + (c.branchId != null || o.branch ? '.from-branch' : ''));
     const msg = c.message || KIND[c.kind] || c.kind;
     const meta = [whenText(c.createdAt), c.changes ? `${c.changes}칸` : null, c.author && c.authorKind === 'claude' ? c.author : null,
       c.branchId != null ? '브랜치에서 합침' : null].filter(Boolean).join(' · ');
@@ -204,11 +233,29 @@ export class HistoryUI {
     ]);
     node.append(row);
     row.addEventListener('click', async () => {
+      if (o.branch) {
+        if (node.classList.toggle('open')) await this.#fillBranchBody(node, c, o.branch);
+        else node.querySelector('.hc-body')?.remove();
+        return;
+      }
       if (node.classList.toggle('open')) { this.open.add(c.id); await this.#fillBody(node, c); }
       else { this.open.delete(c.id); node.querySelector('.hc-body')?.remove(); }
     });
-    if (this.open.has(c.id)) { node.classList.add('open'); this.#fillBody(node, c); }
+    if (!o.branch && this.open.has(c.id)) { node.classList.add('open'); this.#fillBody(node, c); }
     return node;
+  }
+
+  async #fillBranchBody(node, c, b) {
+    node.querySelector('.hc-body')?.remove();
+    const body = el('div.hc-body');
+    node.append(body);
+    let d;
+    try { d = await this.api.branchDetail(b.id, c.id); } catch (err) { body.append(el('div.hc-meta', { text: err.message })); return; }
+    if (c.instruction) body.append(el('div.hc-quote', { text: `지시: “${c.instruction}”` }));
+    if (c.reason) body.append(el('div.hc-quote', { text: `이유: ${c.reason}` }));
+    const LIMIT = 30;
+    for (const ch of d.changes.slice(0, LIMIT)) body.append(changeNode(ch, d.names));
+    if (d.changes.length > LIMIT) body.append(el('div.hc-meta', { text: `… 그 밖에 ${d.changes.length - LIMIT}칸` }));
   }
 
   async #fillBody(node, c) {

@@ -26,9 +26,31 @@ export default {
     const T2 = pre.ti + ' (C)';
     const ap = await c.call('apply_changes', { branch_id: br.v.id, instruction: '이름에 (C)를 붙여', reason: '추적 시험', message: '이름 바꿈', changes: [{ op: 'update_event', id: pre.id, set: { ti: T2 } }] });
     o.applied = !ap.err;
+    // 합치기 전 — 메인 창 변경 이력 맨 위에 '아직 합치지 않은 브랜치'(지시·Claude 기록·바뀐 칸·합치기 단추). 전체·Claude 거르개 둘 다
+    const pend = async (who) => js(target, `
+      const h = window.__roadmap.historyUi;
+      h.filter.who = ${JSON.stringify(who)}; h.openPanel(); await h.render();
+      const box = [...document.querySelectorAll('#hList .hc-open')].find((x) => x.textContent.includes('추적 스모크'));
+      const out = { box: !!box };
+      if (!box) { h.filter.who = ''; return out; }
+      out.ahead = box.querySelector('.hc-open-head .hc-meta')?.textContent ?? '';
+      out.merge = [...box.querySelectorAll('.hc-actions button')].some((x) => x.textContent.startsWith('메인에 합치기'));
+      const row = box.querySelector('.hc .hc-row');
+      row?.click();
+      for (let i = 0; i < 40 && !box.querySelector('.hc-body .hc-ch'); i++) await new Promise((r) => setTimeout(r, 50));
+      out.cells = box.querySelectorAll('.hc-body .hc-ch').length;
+      out.quote = box.querySelector('.hc-quote')?.textContent ?? '';
+      h.filter.who = '';
+      return out;`);
+    for (const who of ['', 'claude']) {
+      const p = await pend(who);
+      o[`pending${who || 'All'}`] = p.box && /1칸/.test(p.ahead) && p.merge && p.cells >= 1 && p.quote.includes('(C)를 붙여');
+      if (!o[`pending${who || 'All'}`]) console.log('[claude-track] pending', who, JSON.stringify(p));
+    }
     // 사용자가 메인에 합친다 — 합치기·되돌리기를 부른 창은 스스로 다시 읽는다(화면에서는 afterWide)
     const m = await js(target, `const m = await window.roadmapDB.branch.merge(${br.v.id}, {}); await window.__roadmap.historyUi.afterWide(); return m;`);
     o.merged = !!m.commit;
+    o.pendingGone = await until(target, `(await window.__roadmap.historyUi.render(), ![...document.querySelectorAll('#hList .hc-open')].some((x) => x.textContent.includes('추적 스모크')))`);
     o.mainTitle = await until(target, `window.__roadmap.store.item(${JSON.stringify(pre.id)})?.ti === ${JSON.stringify(T2)}`);
     // 변경 이력 — Claude 거르개
     const ui = await js(target, `

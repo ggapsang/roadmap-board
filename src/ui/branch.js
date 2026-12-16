@@ -116,7 +116,7 @@ export class BranchUI {
     ]);
     const key = await openSheet({
       title: '새 브랜치', message: '메인 데이터 전체의 작업 사본을 만듭니다. 브랜치에서 고친 것은 메인에 합치기 전까지 메인에 아무 일도 아닙니다.',
-      content, actions: [{ key: 'cancel', label: '취소' }, { key: 'go', label: '만들고 열기', cta: true }],
+      content, wide: true, actions: [{ key: 'cancel', label: '취소' }, { key: 'go', label: '만들고 열기', cta: true }],
     });
     if (key !== 'go') return;
     const scope = all.checked ? null : boxes.map((b) => b.querySelector('input')).filter((x) => x.checked).map((x) => Number(x.value));
@@ -148,7 +148,10 @@ export class BranchUI {
 
   async merge(id) {
     await this.before?.();
-    const b = this.current;
+    // 메인 창에서도 합친다(변경 이력의 '아직 합치지 않은 브랜치'에서) — 그땐 목록에서 그 브랜치를 찾는다
+    let b = this.current?.id === id ? this.current : null;
+    if (!b) { try { b = (await this.api.list()).branches.find((x) => x.id === id) ?? null; } catch { /* 없음 */ } }
+    if (!b) { toast('브랜치를 찾을 수 없습니다', 'warn'); return; }
     let boards = b.scope ? [...b.scope] : null;
     let projects = [];
     try { projects = await this.adapter.listProjects(); } catch { /* 이름 없음 */ }

@@ -82,6 +82,8 @@ contextBridge.exposeInMainWorld('roadmapDB', {
     lineage: (tbl, key, col) => call('history:lineage', tbl, key, col),
     survival: (id) => call('history:survival', id),
     merged: (id) => call('history:merged', id),
+    openBranches: (filter) => call('history:openBranches', filter),
+    branchDetail: (branchId, id) => call('history:branchDetail', branchId, id),
     revertPlan: (id) => call('history:revertPlan', id),
     revert: (id, force) => call('history:revert', id, force),
     restorePlan: (id) => call('history:restorePlan', id),

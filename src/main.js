@@ -612,7 +612,7 @@ async function boot() {
     branchUi = new BranchUI({ api: branchApi, adapter, tabs, before: historyUi?.before, afterWide: historyUi?.afterWide });
     await branchUi.init();
     if (branchUi.current) $('btnHost').hidden = true;          // 호스팅은 메인 보드에서만(docs/SHARE.md)
-    if (historyUi) historyUi.branchFrom = (c) => branchUi.create({ fromCommit: c });
+    if (historyUi) { historyUi.branchFrom = (c) => branchUi.create({ fromCommit: c }); historyUi.branchUi = branchUi; }
   }
   // ── MCP(Claude 연결) — 도구 막대 'MCP'(docs/BRANCH.md §11). 브랜치 창에서도 같은 설정을 본다
   const mcpApi = !session ? window.roadmapDB?.mcp ?? null : null;

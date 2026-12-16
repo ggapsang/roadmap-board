@@ -119,3 +119,20 @@ body.in-branch .tabbar{background:var(--surface-group)}
 .hl-msg{color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:55%}
 .hl-v{margin-left:auto;color:var(--text-primary)}
 .hc-sub{display:flex;flex-direction:column;gap:var(--u1);padding-left:var(--u2);border-left:2px solid var(--border-subtle)}
+/* 아직 메인에 합치지 않은 브랜치 — 변경 이력 맨 위 */
+.hc-open{margin:var(--u2) var(--u3);border:1px solid var(--border);border-radius:var(--r-panel);background:var(--surface-card)}
+.hc-open-head{display:flex;flex-direction:column;gap:var(--u1);padding:var(--u3) var(--u4) var(--u1)}
+.hc-open>.hc-quote{margin:0 var(--u4) var(--u2)}
+.hc-open>.hc-actions{padding:var(--u2) var(--u4) var(--u3)}
+.hc-sect{padding:var(--u3) var(--u4) var(--u1);font-size:12px;color:var(--text-tertiary)}
+/* 대화상자 입력 규칙(.dlg input — 폭 100%·높이 32px)이 체크박스·라디오까지 늘리던 것 */
+.dlg :is(.mg-head,.br-opt,.br-board) input:is([type=checkbox],[type=radio]){width:16px;height:16px;flex:none;margin:0;padding:0;accent-color:var(--accent)}
+/* .dlg label(블록·11px 글자) 규칙이 브랜치·합치기 고르기 줄의 flex·간격을 덮던 것 */
+.dlg :is(.mg-head,.br-opt,.br-board,.br-row){display:flex;align-items:center;gap:var(--u2);font-size:13px;line-height:20px;font-weight:400;margin:0}
+.dlg .br-boards{display:flex;flex-wrap:wrap;gap:var(--u1) var(--u4)}
+.dlg .br-board{min-width:0}
+.dlg .br-board span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dlg .br-row input{width:auto;flex:1;min-width:0}
+/* 새 브랜치 — 보드 목록이 대화상자 폭을 넘어 가로로 밀리던 것: 두 칸 격자, 긴 이름은 말줄임 */
+.dlg .br-form{min-width:0}
+.dlg .br-boards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--u1) var(--u4)}
