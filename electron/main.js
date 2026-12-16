@@ -89,27 +89,45 @@ if (SMOKE || REPRO) {
   app.commandLine.appendSwitch('disable-background-timer-throttling');
 }
 
-// 작업 표시줄 앱 식별(AUMID) — 정하지 않으면 개발 실행(npm start)은 electron.exe 경로로 묶여 Electron 아이콘으로 보이고(2026-12-15 사용자),
-// Windows 알림도 설치판 바로가기(appId)와 이어지지 않는다. 설치판 appId와 같게 둔다.
-if (process.platform === 'win32') app.setAppUserModelId('kr.daim.wolfpack');
-
 /**
- * 개발 실행의 시작 메뉴 바로가기 아이콘 — Windows 알림을 띄우면 Electron이 이 앱 식별자로 바로가기(시작 메뉴 Electron.lnk)를 만들고, 그 아이콘이
- * electron.exe 아톰이라 작업 표시줄도 아톰으로 바뀌었다(2026-12-16 사용자 — 검토 요청 알림 뒤). 우리 식별자를 단 바로가기의 아이콘을 WOLFPACK으로 돌린다.
- * 설치판은 설치기가 만든 바로가기(WOLFPACK.exe 아이콘)라 손대지 않는다.
+ * 작업 표시줄·알림에 Electron 아이콘이 나오지 않게(2026-12-15·16 사용자 — 재현으로 확인한 것):
+ * - 작업 표시줄 단추는 창의 앱 식별자(AUMID)를 단 시작 메뉴 바로가기의 아이콘을 쓴다. 바로가기에 아이콘이 없으면 대상(electron.exe)의 아톰.
+ * - Windows 알림을 띄울 때마다 Electron이 프로세스 식별자로 Programs/Electron.lnk를 아이콘 없이 다시 쓴다 — 그 뒤 뜨는 창(트레이에서 다시
+ *   띄운 창 포함)은 아톰, 알림 머리도 'Electron'·아톰.
+ * 그래서 개발 실행(electron.exe)은
+ * - 창 식별자를 프로세스 식별자와 따로(WINDOW_ID — Electron이 바로가기를 만들지 않는 식별자) 두고 창마다 아이콘을 준다 → 바로가기와 무관하게 WOLFPACK.
+ * - 프로세스 식별자로 우리 바로가기 'WOLFPACK (개발)'(아이콘 있음)를 둔다 → 알림 머리가 그 이름·아이콘. 같은 식별자의 바로가기가 둘이면 먼저
+ *   있던 것을 쓰므로, Electron이 만든 것(Electron.lnk)은 켤 때·알림 뒤·끌 때 지운다(알림마다 새로 생기지만 늘 우리 것보다 나중이다).
+ * 설치판은 식별자가 설치기 바로가기(WOLFPACK.exe — 늑대 아이콘)와 같아 그대로 둔다. 개발 식별자를 설치판과 다르게 두는 건 같은 이름의
+ * 바로가기(설치판 Programs/WOLFPACK.lnk)를 덮지 않으려는 것.
  */
+const UNPACKED = !app.isPackaged;   // 개발 실행(electron.exe) — 위 DEV(--dev, 개발자 도구)와 다르다
+const APP_ID = UNPACKED ? (process.env.WOLFPACK_AUMID || 'kr.daim.wolfpack.dev') : 'kr.daim.wolfpack';   // 시험은 WOLFPACK_AUMID로 떠 있는 앱과 갈린다
+const WINDOW_ID = UNPACKED ? `${APP_ID}.window` : APP_ID;
+const DEV_SHORTCUT = APP_ID === 'kr.daim.wolfpack.dev' ? 'WOLFPACK (개발)' : `WOLFPACK (${APP_ID})`;
+if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
+
+function startMenuDir() { return path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs'); }
+
+/** 개발 실행: 우리 바로가기를 두고, 프로세스 식별자를 단 다른 바로가기(Electron.lnk)는 지운다. 켤 때·알림 뒤·끌 때. */
 function fixShortcutIcon() {
-  if (process.platform !== 'win32' || app.isPackaged) return;
-  const dir = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs');
+  if (process.platform !== 'win32' || !UNPACKED) return;
+  const dir = startMenuDir();
   const icon = path.join(ROOT, 'build', 'icon.ico');
   try {
+    const own = path.join(dir, `${DEV_SHORTCUT}.lnk`);
+    let cur = null;
+    try { cur = shell.readShortcutLink(own); } catch { /* 없음 */ }
+    if (!cur || cur.appUserModelId !== APP_ID || (cur.icon || '').toLowerCase() !== icon.toLowerCase() || cur.target !== process.execPath) {
+      shell.writeShortcutLink(own, cur ? 'replace' : 'create', { target: process.execPath, args: `"${ROOT}"`, cwd: ROOT, appUserModelId: APP_ID, icon, iconIndex: 0, description: 'WOLFPACK 개발 실행' });
+    }
     for (const f of fs.readdirSync(dir)) {
-      if (!/\.lnk$/i.test(f)) continue;
+      if (!/\.lnk$/i.test(f) || f === `${DEV_SHORTCUT}.lnk`) continue;
       const p = path.join(dir, f);
       let l;
       try { l = shell.readShortcutLink(p); } catch { continue; }
-      if (l.appUserModelId !== 'kr.daim.wolfpack' || (l.icon || '').toLowerCase() === icon.toLowerCase()) continue;
-      shell.writeShortcutLink(p, 'update', { icon, iconIndex: 0 });
+      if (l.appUserModelId !== APP_ID) continue;
+      try { fs.unlinkSync(p); } catch { shell.writeShortcutLink(p, 'update', { icon, iconIndex: 0 }); }   // 못 지우면 아이콘이라도
     }
   } catch { /* 시작 메뉴를 못 읽음 */ }
 }
@@ -270,9 +288,9 @@ function createWindow(open = null) {
     },
   });
 
-  // 작업 표시줄 아이콘을 창마다 직접 — 앱 식별자만으론 Windows가 그 식별자에 묶어 둔 아이콘(electron.exe 아톰)을 다시 쓰는 일이 있었다(2026-12-16 사용자)
+  // 작업 표시줄 단추 — 개발 실행은 창 식별자를 따로(위 APP_ID 설명). 설치판은 같은 식별자 + 실행 파일 아이콘
   if (process.platform === 'win32') {
-    try { w.setAppDetails({ appId: 'kr.daim.wolfpack', appIconPath: app.isPackaged ? process.execPath : path.join(ROOT, 'build', 'icon.ico'), appIconIndex: 0, relaunchDisplayName: 'WOLFPACK' }); } catch { /* 아이콘 파일 없음 */ }
+    try { w.setAppDetails({ appId: WINDOW_ID, appIconPath: UNPACKED ? path.join(ROOT, 'build', 'icon.ico') : process.execPath, appIconIndex: 0, relaunchDisplayName: 'WOLFPACK' }); } catch { /* 못 정함 */ }
   }
   const wcId = w.webContents.id;
   const st = { win: w, boards: new Set(open?.board != null ? [open.board] : []), active: null, flushed: false, store: open?.store ?? null };
@@ -1075,7 +1093,7 @@ function registerIpc() {
 }
 
 app.whenReady().then(() => {
-  if (!SMOKE && !REPRO) fixShortcutIcon();
+  fixShortcutIcon();                 // 창보다 먼저 — 작업 표시줄은 창이 뜰 때 바로가기 아이콘을 읽는다
   if (SECOND) return;                // 두 번째 실행 — 떠 있는 앱이 창을 돌려놓는다(위 requestSingleInstanceLock)
   const file = resolveDbPath();
   if (!SMOKE && !REPRO) { adoptLegacyDatabase(file); seedExampleDatabase(file); }
@@ -1120,8 +1138,11 @@ function startMcp(file) {
       event: (p) => {
         sendAll('mcp:event', p);
         if (p.kind === 'review' && !SMOKE) {
-          try { new Notification({ title: `Claude 검토 요청 — ⎇ ${p.name}`, body: p.message || '브랜치를 열어 메인에 합칠지 보세요.' }).show(); } catch { /* 알림 못 띄움 */ }
-          setTimeout(fixShortcutIcon, 1500);               // 알림이 바로가기를 새로 만들었으면 아이콘을 돌린다
+          // 스모크·재현은 Windows 알림을 띄우지 않는다(사용자 화면에 시험 알림이 뜨고, 바로가기를 다시 쓴다)
+          if (!SMOKE && !REPRO) {
+            try { new Notification({ title: `Claude 검토 요청 — ⎇ ${p.name}`, body: p.message || '브랜치를 열어 메인에 합칠지 보세요.' }).show(); } catch { /* 알림 못 띄움 */ }
+            fixShortcutIcon(); setTimeout(fixShortcutIcon, 1500);   // 알림이 바로가기를 아이콘 없이 다시 썼다 — 돌린다
+          }
         }
       },
       guide: () => {
@@ -1181,6 +1202,7 @@ function flushWindow(w, ms = 2000) {
 }
 const unflushed = () => (SMOKE || REPRO ? [] : [...winState.values()].filter((st) => !st.flushed && !st.win.isDestroyed()));
 
+app.on('will-quit', () => fixShortcutIcon());   // 끄기 직전에도 — 알림 직후 바로 끄면 위 1.5초 고침이 못 돈다
 app.on('before-quit', (e) => {
   quitting = true;
   const left = unflushed();
