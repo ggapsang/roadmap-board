@@ -93,6 +93,27 @@ if (SMOKE || REPRO) {
 // Windows 알림도 설치판 바로가기(appId)와 이어지지 않는다. 설치판 appId와 같게 둔다.
 if (process.platform === 'win32') app.setAppUserModelId('kr.daim.wolfpack');
 
+/**
+ * 개발 실행의 시작 메뉴 바로가기 아이콘 — Windows 알림을 띄우면 Electron이 이 앱 식별자로 바로가기(시작 메뉴 Electron.lnk)를 만들고, 그 아이콘이
+ * electron.exe 아톰이라 작업 표시줄도 아톰으로 바뀌었다(2026-12-16 사용자 — 검토 요청 알림 뒤). 우리 식별자를 단 바로가기의 아이콘을 WOLFPACK으로 돌린다.
+ * 설치판은 설치기가 만든 바로가기(WOLFPACK.exe 아이콘)라 손대지 않는다.
+ */
+function fixShortcutIcon() {
+  if (process.platform !== 'win32' || app.isPackaged) return;
+  const dir = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs');
+  const icon = path.join(ROOT, 'build', 'icon.ico');
+  try {
+    for (const f of fs.readdirSync(dir)) {
+      if (!/\.lnk$/i.test(f)) continue;
+      const p = path.join(dir, f);
+      let l;
+      try { l = shell.readShortcutLink(p); } catch { continue; }
+      if (l.appUserModelId !== 'kr.daim.wolfpack' || (l.icon || '').toLowerCase() === icon.toLowerCase()) continue;
+      shell.writeShortcutLink(p, 'update', { icon, iconIndex: 0 });
+    }
+  } catch { /* 시작 메뉴를 못 읽음 */ }
+}
+
 protocol.registerSchemesAsPrivileged([{
   scheme: 'app',
   privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
@@ -249,6 +270,10 @@ function createWindow(open = null) {
     },
   });
 
+  // 작업 표시줄 아이콘을 창마다 직접 — 앱 식별자만으론 Windows가 그 식별자에 묶어 둔 아이콘(electron.exe 아톰)을 다시 쓰는 일이 있었다(2026-12-16 사용자)
+  if (process.platform === 'win32') {
+    try { w.setAppDetails({ appId: 'kr.daim.wolfpack', appIconPath: app.isPackaged ? process.execPath : path.join(ROOT, 'build', 'icon.ico'), appIconIndex: 0, relaunchDisplayName: 'WOLFPACK' }); } catch { /* 아이콘 파일 없음 */ }
+  }
   const wcId = w.webContents.id;
   const st = { win: w, boards: new Set(open?.board != null ? [open.board] : []), active: null, flushed: false, store: open?.store ?? null };
   winState.set(wcId, st);
@@ -1050,6 +1075,7 @@ function registerIpc() {
 }
 
 app.whenReady().then(() => {
+  if (!SMOKE && !REPRO) fixShortcutIcon();
   if (SECOND) return;                // 두 번째 실행 — 떠 있는 앱이 창을 돌려놓는다(위 requestSingleInstanceLock)
   const file = resolveDbPath();
   if (!SMOKE && !REPRO) { adoptLegacyDatabase(file); seedExampleDatabase(file); }
@@ -1095,6 +1121,7 @@ function startMcp(file) {
         sendAll('mcp:event', p);
         if (p.kind === 'review' && !SMOKE) {
           try { new Notification({ title: `Claude 검토 요청 — ⎇ ${p.name}`, body: p.message || '브랜치를 열어 메인에 합칠지 보세요.' }).show(); } catch { /* 알림 못 띄움 */ }
+          setTimeout(fixShortcutIcon, 1500);               // 알림이 바로가기를 새로 만들었으면 아이콘을 돌린다
         }
       },
       guide: () => {
